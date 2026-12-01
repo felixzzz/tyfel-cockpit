@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { requireAuth } from '@/lib/session';
@@ -6,9 +7,31 @@ import { getOrderItemCoverageAudit, getDataFreshness } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
+/**
+ * Allows machine-to-machine scheduled jobs (e.g. daily Playwright sync) to call
+ * /api/ingest using `Authorization: Bearer <INGEST_CRON_SECRET>` without a user JWT.
+ */
+function hasValidCronSecret(req: NextRequest): boolean {
+  const configured = process.env.INGEST_CRON_SECRET;
+  if (!configured || configured.length < 16) return false;
+  const authHeader = req.headers.get('authorization');
+  if (!authHeader) return false;
+  const token = authHeader.replace(/^Bearer\s+/i, '');
+  const a = Buffer.from(token, 'utf-8');
+  const b = Buffer.from(configured, 'utf-8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+async function authorizeIngest(req: NextRequest): Promise<NextResponse | null> {
+  if (hasValidCronSecret(req)) return null;
   const auth = await requireAuth(req, 'ingest');
-  if (auth.errorResponse) return auth.errorResponse;
+  return auth.errorResponse;
+}
+
+export async function GET(req: NextRequest) {
+  const errorResponse = await authorizeIngest(req);
+  if (errorResponse) return errorResponse;
 
   try {
     const [rawFiles, coverageAudit, freshness] = await Promise.all([
@@ -24,8 +47,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAuth(req, 'ingest');
-  if (auth.errorResponse) return auth.errorResponse;
+  const errorResponse = await authorizeIngest(req);
+  if (errorResponse) return errorResponse;
 
   try {
     const formData = await req.formData();

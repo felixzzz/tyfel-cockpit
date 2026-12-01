@@ -179,6 +179,11 @@ export interface FinancialStatementReport {
   startDate: string;
   endDate: string;
   bankFilter: string;
+  latestTxDate?: string | null;
+  latestTxDateFormatted?: string;
+  lastUploadedAt?: string | null;
+  lastUploadedFormatted?: string;
+  latestStatementFile?: string | null;
   summary: {
     grossRevenue: number;
     totalCogs: number;
@@ -475,11 +480,53 @@ export async function getFinancialStatementReport(filters?: {
     return t;
   });
 
+  const [freshTxRows, freshStmtRows] = await Promise.all([
+    runQuery<{ max_date: string | null }>(`
+      SELECT CAST(MAX(tx_date) AS VARCHAR) as max_date
+      FROM fact_bank_transactions
+      WHERE ${whereSql};
+    `),
+    runQuery<{ file_name: string | null; uploaded_at: string | null }>(`
+      SELECT file_name, strftime(uploaded_at, '%Y-%m-%d %H:%M:%S') as uploaded_at
+      FROM fact_bank_statements
+      ${filters?.bank && filters.bank !== 'all' ? `WHERE bank_name = '${filters.bank}'` : ''}
+      ORDER BY period DESC, uploaded_at DESC
+      LIMIT 1;
+    `),
+  ]);
+
+  const formatFinTs = (tsStr: string | null | undefined): string => {
+    if (!tsStr) return 'N/A';
+    try {
+      const [datePart, timePart] = tsStr.split(' ');
+      if (!datePart) return tsStr;
+      const [y, m, d] = datePart.split('-');
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const mName = monthNames[parseInt(m, 10) - 1] || m;
+      if (timePart) {
+        const [hh, mm] = timePart.split(':');
+        return `${parseInt(d, 10)} ${mName} ${y}, ${hh}:${mm} WIB`;
+      }
+      return `${parseInt(d, 10)} ${mName} ${y}`;
+    } catch {
+      return tsStr;
+    }
+  };
+
+  const latestTxDate = freshTxRows?.[0]?.max_date || null;
+  const lastUploadedAt = freshStmtRows?.[0]?.uploaded_at || null;
+  const latestStatementFile = freshStmtRows?.[0]?.file_name || null;
+
   return {
     period: filters?.period || 'all',
     startDate: filters?.startDate || '',
     endDate: filters?.endDate || '',
     bankFilter: filters?.bank || 'all',
+    latestTxDate,
+    latestTxDateFormatted: latestTxDate ? formatFinTs(latestTxDate) : undefined,
+    lastUploadedAt,
+    lastUploadedFormatted: lastUploadedAt ? formatFinTs(lastUploadedAt) : undefined,
+    latestStatementFile,
     summary: {
       grossRevenue,
       totalCogs,

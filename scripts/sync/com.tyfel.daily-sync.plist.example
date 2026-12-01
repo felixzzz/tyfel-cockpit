@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd template for Tyfel Hub daily Klikit & Majoo sync.
+  Install:
+    1. Copy to ~/Library/LaunchAgents/com.tyfel.daily-sync.plist
+    2. Update PATH / node binary path (check with `which node`) & WorkingDirectory if needed
+    3. Load: launchctl load ~/Library/LaunchAgents/com.tyfel.daily-sync.plist
+    4. Test now: launchctl start com.tyfel.daily-sync
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tyfel.daily-sync</string>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/felixsalim/Sites/OpenMaus-FX/fnb-ops/web</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>scripts/sync-daily.mjs</string>
+    <string>--days=3</string>
+  </array>
+
+  <!-- Run every day at 07:00 WIB -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>7</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/Users/felixsalim/Sites/OpenMaus-FX/fnb-ops/web/logs/daily-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/felixsalim/Sites/OpenMaus-FX/fnb-ops/web/logs/daily-sync.err.log</string>
+</dict>
+</plist>

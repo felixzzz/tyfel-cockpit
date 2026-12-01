@@ -25,6 +25,7 @@ import {
   Download,
   Info,
   HelpCircle,
+  Clock,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -372,9 +373,20 @@ export default function FinancePage() {
               <Landmark className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-                Financial Statements & Intelligence
-              </h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+                  Financial Statements & Intelligence
+                </h1>
+                {report?.latestTxDateFormatted && (
+                  <span
+                    className="surface-well text-[11px] font-mono text-emerald-600 dark:text-emerald-300 px-2.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1.5"
+                    title={`Transaksi mutasi bank terakhir: ${report.latestTxDate}\nDiunggah: ${report.lastUploadedFormatted || "N/A"}\nFile: ${report.latestStatementFile || "N/A"}`}
+                  >
+                    <Clock className="w-3 h-3 text-emerald-500" />
+                    Last Updated: {report.latestTxDateFormatted}
+                  </span>
+                )}
+              </div>
               <p className="text-xs sm:text-sm text-[var(--text-muted)]">
                 Multi-bank statement reconciliation (BCA & Panin), F&B COGS & automated P&L reporting
               </p>

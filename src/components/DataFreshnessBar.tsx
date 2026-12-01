@@ -23,6 +23,7 @@ import {
   Check,
   Download,
   Users,
+  Landmark,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -53,9 +54,10 @@ export function DataFreshnessBar({
   compact = false,
   digestContext,
 }: DataFreshnessBarProps) {
-  const { klikit, dineInPos, attendance, itemCoverage } = freshness;
+  const { klikit, dineInPos, attendance, finance, itemCoverage } = freshness;
   const isPosSynced = dineInPos.orderCount > 0;
   const isAttendanceSynced = Boolean(attendance && attendance.orderCount > 0);
+  const isFinanceSynced = Boolean(finance && finance.orderCount > 0);
   const coveragePct = itemCoverage?.orderCoveragePct ?? 100;
   const orphanCount = itemCoverage?.orphanOrdersCount ?? 0;
 
@@ -111,6 +113,7 @@ export function DataFreshnessBar({
         `• Klikit Delivery: ${klikit.orderCount.toLocaleString()} orders (Last: ${klikit.lastOrderFormatted})`,
         `• POS Majoo: ${dineInPos.orderCount.toLocaleString()} orders (Last: ${dineInPos.lastOrderFormatted})`,
         `• Absensi Majoo: ${attendance ? `${attendance.orderCount.toLocaleString()} logs (Last: ${attendance.lastOrderFormatted})` : 'N/A'}`,
+        `• Finance (Bank): ${finance ? `${finance.orderCount.toLocaleString()} tx (Last: ${finance.lastOrderFormatted})` : 'N/A'}`,
         `────────────────────────`,
         `*1. PORTFOLIO REVENUE & REALIZATION*`,
         `• Gross GMV: *${formatRp(summary.total_gross_gmv)}*${gmvDeltaStr}`,
@@ -161,6 +164,7 @@ export function DataFreshnessBar({
       `- **Klikit Delivery**: ${klikit.orderCount.toLocaleString()} orders (${klikit.lastOrderFormatted})`,
       `- **POS Majoo**: ${dineInPos.orderCount.toLocaleString()} orders (${dineInPos.lastOrderFormatted})`,
       `- **Absensi Majoo**: ${attendance ? `${attendance.orderCount.toLocaleString()} logs (${attendance.lastOrderFormatted})` : 'N/A'}`,
+      `- **Finance (Bank)**: ${finance ? `${finance.orderCount.toLocaleString()} tx (${finance.lastOrderFormatted})` : 'N/A'}`,
       ``,
       `## 1. Executive Revenue & Realization`,
       `| Metric | Value | Benchmark / Delta |`,
@@ -204,7 +208,7 @@ export function DataFreshnessBar({
     }
 
     return mdLines.join("\n");
-  }, [digestContext, digestFormat, freshness.overallCoverage, klikit, dineInPos, attendance]);
+  }, [digestContext, digestFormat, freshness.overallCoverage, klikit, dineInPos, attendance, finance]);
 
   const handleCopyDigest = async () => {
     if (!generatedDigestText) return;
@@ -229,7 +233,7 @@ export function DataFreshnessBar({
   };
 
   const renderCards = () => (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
       {/* Card 1: Klikit Aggregator */}
       <div className="cockpit-panel rounded-2xl p-5 space-y-4 relative overflow-hidden cockpit-glow-emerald">
         <div className="flex items-center justify-between gap-3">
@@ -528,6 +532,113 @@ export function DataFreshnessBar({
           </div>
         </div>
       </div>
+
+      {/* Card 4: Finance & Mutasi Bank */}
+      <div
+        className={`cockpit-panel rounded-2xl p-5 space-y-4 relative overflow-hidden ${
+          isFinanceSynced ? "cockpit-glow-emerald" : "cockpit-glow-amber"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div
+              className={`p-2.5 rounded-xl border ${
+                isFinanceSynced
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                  : "bg-amber-500/10 text-amber-500 border-amber-500/20"
+              }`}
+            >
+              <Landmark className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
+                  {finance?.sourceName || "Finance & Mutasi Bank"}
+                </h3>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
+                    isFinanceSynced ? "badge-emerald" : "badge-amber"
+                  }`}
+                >
+                  {isFinanceSynced ? (
+                    <>
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      SYNCED IN DB
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle className="w-3 h-3" />
+                      AWAITING FILE
+                    </>
+                  )}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                {finance?.channelType || "BCA & Panin Bank"} · {finance?.branchCoverage || "P&L & Cashflow"}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/finance"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+          >
+            <Landmark className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Finance</span>
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
+          <div className="surface-well rounded-xl p-3">
+            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
+              <CalendarClock
+                className={`w-3.5 h-3.5 ${isFinanceSynced ? "text-emerald-500" : "text-amber-500"}`}
+              />
+              <span>Last Imported / File</span>
+            </div>
+            <div
+              className={`font-mono font-semibold text-xs ${
+                isFinanceSynced ? "text-[var(--text-primary)]" : "text-amber-600 dark:text-amber-300"
+              }`}
+            >
+              {finance?.lastImportedFormatted || "Belum ada file"}
+            </div>
+            <div
+              className="text-[11px] font-mono text-[var(--text-muted)] mt-1 truncate"
+              title={finance?.sourceFile || ""}
+            >
+              {finance?.sourceFile || "Awaiting bank statement"}
+            </div>
+          </div>
+
+          <div className="surface-well rounded-xl p-3">
+            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
+              <Clock
+                className={`w-3.5 h-3.5 ${isFinanceSynced ? "text-sky-500" : "text-amber-500"}`}
+              />
+              <span>Last Date Recorded</span>
+            </div>
+            <div
+              className={`font-mono font-semibold text-xs ${
+                isFinanceSynced ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"
+              }`}
+            >
+              {finance?.lastOrderFormatted || "Belum ada data"}
+            </div>
+            <div
+              className={`text-[11px] font-mono font-semibold mt-1 ${
+                isFinanceSynced
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-amber-600 dark:text-amber-400"
+              }`}
+            >
+              {isFinanceSynced
+                ? `${finance.orderCount.toLocaleString()} mutasi bank`
+                : "0 mutasi"}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 
@@ -544,7 +655,7 @@ export function DataFreshnessBar({
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-medium surface-well hover:bg-[var(--bg-surface-3)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-              title={isExpanded ? "Sembunyikan kartu detail data streams" : "Tampilkan detail lengkap 3 stream data (Klikit, POS Majoo, Absensi)"}
+              title={isExpanded ? "Sembunyikan kartu detail data streams" : "Tampilkan detail lengkap 4 stream data (Klikit, POS Majoo, Absensi, Finance)"}
             >
               <span>{isExpanded ? "Tutup" : "Detail"}</span>
               {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -623,6 +734,35 @@ export function DataFreshnessBar({
                   <span className="text-[var(--text-secondary)]">Absensi:</span>
                   <span className="font-mono text-xs badge-amber px-1.5 py-0.5 rounded">
                     Awaiting Absensi
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Finance Mutasi Pill */}
+            <div
+              className="flex items-center gap-2 surface-well rounded-lg px-3 py-1.5 cursor-help"
+              title={`Finance & Mutasi Bank (BCA & Panin)\nTransaksi Terakhir: ${finance?.lastOrderFormatted || "Belum ada data"}\nDiimpor: ${finance?.lastImportedFormatted || "N/A"}\nFile: ${finance?.sourceFile || "bank_statement"}`}
+            >
+              {isFinanceSynced ? (
+                <>
+                  <span className="relative flex h-2 w-2">
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  <span className="text-[var(--text-secondary)]">Finance:</span>
+                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">
+                    {finance.orderCount.toLocaleString()} tx
+                  </span>
+                  <span className="text-[var(--text-muted)] font-mono text-xs">
+                    · {finance.lastOrderFormatted.split(",")[0]}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-amber-500"></span>
+                  <span className="text-[var(--text-secondary)]">Finance:</span>
+                  <span className="font-mono text-xs badge-amber px-1.5 py-0.5 rounded">
+                    Awaiting Mutasi
                   </span>
                 </>
               )}

@@ -2,7 +2,7 @@ import { runQuery, MASTER_RECIPES } from './duckdb';
 
 
 export interface SourceFreshness {
-  sourceKey: 'klikit' | 'dine_in_pos' | 'majoo_pos' | 'attendance' | string;
+  sourceKey: 'klikit' | 'dine_in_pos' | 'majoo_pos' | 'attendance' | 'finance' | string;
   sourceName: string;
   channelType: string;
   branchCoverage: string;
@@ -24,6 +24,7 @@ export interface DataFreshnessSummary {
   dineInPos: SourceFreshness;
   majooPos: SourceFreshness;
   attendance: SourceFreshness;
+  finance: SourceFreshness;
   overallCoverage: string;
   itemCoverage?: OrderItemCoverageAudit;
 }
@@ -2593,7 +2594,7 @@ export async function getCanceledOrdersDiagnostic(
 }
 
 export async function getDataFreshness(filters?: QueryFilters): Promise<DataFreshnessSummary> {
-  const [rawSources, attendanceRaw, itemCoverage] = await Promise.all([
+  const [rawSources, attendanceRaw, financeTxRaw, financeStmtRaw, itemCoverage] = await Promise.all([
     runQuery<{
       source_key: string;
       order_count: number;
@@ -2631,12 +2632,36 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
         strftime(MAX(updated_at), '%Y-%m-%d %H:%M:%S') as max_updated
       FROM fact_attendance;
     `),
+    runQuery<{
+      tx_count: number;
+      min_date: string | null;
+      max_date: string | null;
+    }>(`
+      SELECT 
+        CAST(COUNT(*) AS INTEGER) as tx_count,
+        CAST(MIN(tx_date) AS VARCHAR) as min_date,
+        CAST(MAX(tx_date) AS VARCHAR) as max_date
+      FROM fact_bank_transactions;
+    `).catch(() => []),
+    runQuery<{
+      latest_file: string | null;
+      max_uploaded: string | null;
+    }>(`
+      SELECT 
+        file_name as latest_file,
+        strftime(uploaded_at, '%Y-%m-%d %H:%M:%S') as max_uploaded
+      FROM fact_bank_statements
+      ORDER BY period DESC, uploaded_at DESC
+      LIMIT 1;
+    `).catch(() => []),
     getOrderItemCoverageAudit(filters),
   ]);
 
   const klikitRaw = rawSources.find((s) => s.source_key === 'klikit');
   const posRaw = rawSources.find((s) => s.source_key === 'pos');
   const attRow = attendanceRaw?.[0];
+  const finTxRow = financeTxRaw?.[0];
+  const finStmtRow = financeStmtRaw?.[0];
 
   const formatTs = (tsStr: string | null): string => {
     if (!tsStr) return 'N/A';
@@ -2710,12 +2735,32 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
     description: 'Laporan absensi karyawan dari Majoo (Jam Masuk, Jam Pulang, Keterlambatan, Presensi).',
   };
 
+  const finance: SourceFreshness = {
+    sourceKey: 'finance',
+    sourceName: 'Finance & Mutasi Bank',
+    channelType: 'Rekening Koran BCA & Panin Bank',
+    branchCoverage: 'Consolidated P&L & Cashflow',
+    lastOrderDate: finTxRow?.max_date || null,
+    lastOrderFormatted: finTxRow?.max_date ? formatTs(finTxRow.max_date) : 'Belum ada data mutasi',
+    lastImportedDate: finStmtRow?.max_uploaded || null,
+    lastImportedFormatted: finStmtRow?.max_uploaded
+      ? formatTs(finStmtRow.max_uploaded)
+      : (finTxRow?.max_date ? `Per ${formatTs(finTxRow.max_date)}` : 'Menunggu mutasi bank'),
+    earliestDate: finTxRow?.min_date ? formatTs(finTxRow.min_date) : null,
+    orderCount: Number(finTxRow?.tx_count || 0),
+    status: finTxRow?.tx_count ? 'active' : 'pending',
+    statusBadge: finTxRow?.tx_count ? 'Synced & Active' : 'Missing File',
+    sourceFile: finStmtRow?.latest_file || null,
+    description: 'Mutasi rekening koran BCA & Panin untuk rekonsiliasi bank, COGS, OpEx, dan laporan laba rugi.',
+  };
+
   return {
-    sources: [klikit, dineInPos, attendance],
+    sources: [klikit, dineInPos, attendance, finance],
     klikit,
     dineInPos,
     majooPos: dineInPos,
     attendance,
+    finance,
     overallCoverage: klikit.lastOrderDate
       ? `${klikit.earliestDate?.split(',')[0] || '19 Sep'} - ${klikit.lastOrderFormatted}`
       : 'No transaction data',

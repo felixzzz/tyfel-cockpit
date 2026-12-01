@@ -53,3 +53,6 @@ next-env.d.ts
 /reports/raw/*.png
 *.png.tmp
 *.csv.tmp
+/.sync-profiles/
+/.sync-downloads/
+/logs/

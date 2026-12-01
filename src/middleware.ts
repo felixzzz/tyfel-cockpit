@@ -50,6 +50,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Allow /api/ingest requests carrying a Bearer token through to the route handler,
+  // which validates either INGEST_CRON_SECRET or a user JWT with 'ingest' permission.
+  if (pathname === '/api/ingest' && request.headers.get('authorization')?.match(/^Bearer\s+/i)) {
+    return NextResponse.next();
+  }
+
   const token =
     request.cookies.get(SESSION_COOKIE)?.value ||
     request.cookies.get(LEGACY_SESSION_COOKIE)?.value;

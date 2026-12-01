@@ -13,7 +13,10 @@
     "db:migrate-duckdb": "node scripts/migrate-duckdb-to-supabase.mjs",
     "db:push-layerbase": "node scripts/push-to-layerbase.mjs",
     "egm:lint": "node scripts/lint-egm-spec.mjs",
-    "generate:favicons": "node scripts/generate-favicons.mjs"
+    "generate:favicons": "node scripts/generate-favicons.mjs",
+    "sync:daily": "node scripts/sync-daily.mjs",
+    "sync:klikit": "node scripts/sync-daily.mjs --source=klikit",
+    "sync:majoo": "node scripts/sync-daily.mjs --source=majoo"
   },
   "dependencies": {
     "@types/pdf-parse": "^1.1.5",

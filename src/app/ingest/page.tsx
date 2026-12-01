@@ -16,6 +16,7 @@ import {
   Info,
   ShoppingBag,
   Users,
+  Landmark,
 } from "lucide-react";
 import type { DataFreshnessSummary } from "@/lib/queries";
 
@@ -335,9 +336,9 @@ export default function IngestPage() {
         </div>
       </div>
 
-      {/* 3-Stream Live Freshness & Cutoff Status Cards */}
+      {/* 4-Stream Live Freshness & Cutoff Status Cards */}
       {freshness && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {/* Card 1: Klikit Aggregator */}
           <div className="cockpit-panel rounded-2xl p-4.5 space-y-3 relative overflow-hidden cockpit-glow-emerald">
             <div className="flex items-center justify-between">
@@ -442,6 +443,42 @@ export default function IngestPage() {
               </div>
               <div className="text-[10px] text-[var(--text-muted)] truncate pt-0.5" title={freshness.attendance?.sourceFile || ""}>
                 File: {freshness.attendance?.sourceFile || "majoo_attendance.csv"}
+              </div>
+            </div>
+          </div>
+
+          {/* Card 4: Finance & Mutasi Bank */}
+          <div className="cockpit-panel rounded-2xl p-4.5 space-y-3 relative overflow-hidden cockpit-glow-emerald">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-500">
+                  <Landmark className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">Finance &amp; Bank</h3>
+                  <p className="text-[11px] text-[var(--text-secondary)]">Mutasi BCA &amp; Panin Bank</p>
+                </div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${freshness.finance?.orderCount > 0 ? "badge-emerald" : "badge-amber"}`}>
+                {freshness.finance?.orderCount > 0 ? "SYNCED IN DB" : "AWAITING FILE"}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs font-mono">
+              <div className="flex justify-between items-center">
+                <span className="text-[var(--text-secondary)] text-[11px]">Last Transaction:</span>
+                <span className="font-semibold text-[var(--text-primary)]">{freshness.finance?.lastOrderFormatted || "N/A"}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-[var(--text-secondary)] text-[11px]">Last Uploaded:</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-medium">{freshness.finance?.lastImportedFormatted || "N/A"}</span>
+              </div>
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-[var(--text-muted)]">Mutasi Indexed:</span>
+                <span className="text-[var(--text-secondary)]">{freshness.finance?.orderCount.toLocaleString() || 0} tx</span>
+              </div>
+              <div className="text-[10px] text-[var(--text-muted)] truncate pt-0.5" title={freshness.finance?.sourceFile || ""}>
+                File: {freshness.finance?.sourceFile || "bank_statement"}
               </div>
             </div>
           </div>
