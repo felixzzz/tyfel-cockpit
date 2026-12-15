@@ -1,4 +1,4 @@
-import { runQuery } from '../duckdb';
+import { runQuery } from '@/db/pg-client';
 import { MONTH_NAMES, MONTH_SHORTS } from './seed';
 import {
   ensurePayrollPaymentStatusTable,

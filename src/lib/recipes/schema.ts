@@ -1,4 +1,5 @@
-import { runQuery, MASTER_RECIPES } from '../duckdb';
+import { runQuery } from '@/db/pg-client';
+import { MASTER_RECIPES } from '@/db/seed-recipes';
 import { MASTER_INGREDIENTS_SEED, RECIPE_INGREDIENT_LINES_SEED } from './seed-data';
 
 const query = runQuery;

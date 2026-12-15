@@ -1,4 +1,4 @@
-import { runQuery } from '../duckdb';
+import { runQuery } from '@/db/pg-client';
 import { KITCHEN_RECIPE_CARD_MAP } from './seed-data';
 import { computeEffectiveUnitCost, ensureRecipesCogsTables, sqlEscape } from './schema';
 import type {

@@ -1,4 +1,4 @@
-import { getDuckDB, runQuery } from '../duckdb';
+import { getDbClient, runQuery } from '@/db/pg-client';
 import {
   ensurePayrollPaymentStatusTable,
   formatNowWib,
@@ -28,7 +28,7 @@ export async function updatePayrollPaymentStatus(payload: {
   const paidAtVal = payload.is_paid ? `'${sqlEsc(formatNowWib())}'` : 'NULL';
   const noteVal = `'${sqlEsc(payload.payment_note || '')}'`;
 
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
   try {
     const valuesSql = targets
@@ -108,7 +108,7 @@ export async function updateEmployeeAndPayrollAdjustment(payload: {
     );
   }
 
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
   try {
     if (payload.reset_period) {

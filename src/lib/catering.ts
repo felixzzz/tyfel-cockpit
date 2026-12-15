@@ -1,5 +1,5 @@
-import type { DuckDBInstance } from './duckdb';
-import { getDuckDB, invalidateQueryCache, runQuery } from './duckdb';
+import type { DbInstance } from '@/db/pg-client';
+import { getDbClient, invalidateQueryCache, runQuery } from '@/db/pg-client';
 
 export type CateringProgramCategory =
   | 'LUNCH_DINNER'
@@ -883,9 +883,9 @@ const globalForCatering = globalThis as unknown as {
 };
 
 export async function initializeCateringSchemaAndSeed(
-  instance?: DuckDBInstance
+  instance?: DbInstance
 ): Promise<void> {
-  const db = instance || (await getDuckDB());
+  const db = instance || (await getDbClient());
   const conn = await db.connect();
   try {
     await conn.run(`
@@ -1611,7 +1611,7 @@ export async function updateCateringSlot(params: {
   auto_rollover?: boolean;
 }): Promise<{ rolledOverToDate?: string | null }> {
   await ensureCateringReady();
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
 
   try {
@@ -1861,7 +1861,7 @@ export async function createOrExtendCateringPackage(params: {
   sheet_note?: string;
 }): Promise<{ package_id: string; generated_slots: number; last_date: string | null }> {
   await ensureCateringReady();
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
 
   try {
@@ -2049,7 +2049,7 @@ export async function upsertCateringCustomer(params: {
   initial_start_date?: string;
 }): Promise<{ customer_id: string }> {
   await ensureCateringReady();
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
 
   try {
@@ -2203,7 +2203,7 @@ export async function updateCustomerPortalProfile(params: {
   phone?: string;
 }): Promise<void> {
   await ensureCateringReady();
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
   try {
     let updateSql = `
@@ -2240,7 +2240,7 @@ export async function updatePackagePaymentStatus(params: {
   payment_status: 'paid' | 'pending';
 }): Promise<void> {
   await ensureCateringReady();
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
   try {
     await conn.run(`

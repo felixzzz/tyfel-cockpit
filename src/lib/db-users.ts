@@ -1,7 +1,7 @@
 // Tyfel Hub · User Management — Layerbase PostgreSQL via raw SQL
 // Uses the same runQuery / Layerbase HTTP client as the rest of the app.
 
-import { runQuery } from './duckdb';
+import { runQuery } from '@/db/pg-client';
 import {
   Permission,
   UserRole,

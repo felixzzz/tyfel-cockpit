@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { runQuery } from '@/lib/duckdb';
+import { runQuery } from '@/db/pg-client';
 
 export const dynamic = 'force-dynamic';
 

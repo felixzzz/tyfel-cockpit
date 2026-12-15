@@ -1,4 +1,4 @@
-import { runQuery, invalidateQueryCache } from './duckdb';
+import { runQuery, invalidateQueryCache } from '@/db/pg-client';
 
 export interface IngredientInventoryItem {
   ingredientId: string;

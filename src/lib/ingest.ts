@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import type { DuckDBConnection } from "./duckdb";
-import { getDuckDB, getRawReportsReadDirs, getRawReportsWriteDir } from "./duckdb";
+import type { DbConnection } from '@/db/pg-client';
+import { getDbClient, getRawReportsReadDirs, getRawReportsWriteDir } from '@/db/pg-client';
 import {
   isExcelFile,
   convertExcelToCsv,
@@ -322,8 +322,8 @@ export async function processUploadedFile(
   // Write canonical CSV to disk
   fs.writeFileSync(targetFilePath, Buffer.from(contentStr, "utf-8"));
 
-  const db = await getDuckDB();
-  let conn: DuckDBConnection | null = null;
+  const db = await getDbClient();
+  let conn: DbConnection | null = null;
   try {
     conn = await db.connect();
 
@@ -373,7 +373,7 @@ export async function processUploadedFile(
 }
 
 async function ingestMajooPOS(
-  conn: DuckDBConnection,
+  conn: DbConnection,
   filePath: string,
   canonicalName: string,
   originalName: string,
@@ -737,7 +737,7 @@ function formatDuckDbDoubleForMd5(n: number): string {
 }
 
 async function ingestKlikitOrders(
-  conn: DuckDBConnection,
+  conn: DbConnection,
   filePath: string,
   canonicalName: string,
   originalName: string,
@@ -1045,7 +1045,7 @@ async function ingestKlikitOrders(
 }
 
 async function ingestKlikitItems(
-  conn: DuckDBConnection,
+  conn: DbConnection,
   filePath: string,
   canonicalName: string,
   originalName: string,

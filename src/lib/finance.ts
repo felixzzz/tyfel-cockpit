@@ -1,7 +1,7 @@
 // Tyfel Hub · Financial Statement & Bank Reconciliation Engine
 import fs from 'fs';
 import path from 'path';
-import { invalidateQueryCache, runQuery } from './duckdb';
+import { invalidateQueryCache, runQuery } from '@/db/pg-client';
 import {
   ParsedBankStatement,
   parseBcaCsv,

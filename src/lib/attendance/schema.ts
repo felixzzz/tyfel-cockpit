@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import type { DuckDBConnection, DuckDBInstance } from '../duckdb';
-import { getDuckDB, getRawReportsReadDirs } from '../duckdb';
+import type { DbConnection, DbInstance } from '@/db/pg-client';
+import { getDbClient, getRawReportsReadDirs } from '@/db/pg-client';
 import { MASTER_EMPLOYEES } from './seed';
 import { parseMajooAttendanceCsv } from './parser';
 
@@ -11,9 +11,9 @@ export function sqlEsc(val: string): string {
 
 
 export async function initializeAttendanceSchemaAndSeed(
-  db?: DuckDBInstance
+  db?: DbInstance
 ): Promise<void> {
-  const instance = db || (await getDuckDB());
+  const instance = db || (await getDbClient());
   const conn = await instance.connect();
   try {
     await conn.run(`
@@ -186,7 +186,7 @@ export async function initializeAttendanceSchemaAndSeed(
 }
 
 export async function upsertAttendanceCsvToConn(
-  conn: DuckDBConnection,
+  conn: DbConnection,
   content: string,
   sourceFileName: string
 ): Promise<{
@@ -320,7 +320,7 @@ const globalForAttendance = globalThis as unknown as {
 
 export async function ensurePayrollPaymentStatusTable(): Promise<void> {
   if (globalForAttendance.__fnbPayrollPaymentStatusTableEnsured) return;
-  const db = await getDuckDB();
+  const db = await getDbClient();
   const conn = await db.connect();
   try {
     await conn.run(`
