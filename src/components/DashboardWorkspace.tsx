@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import type {
   ExecutiveSummary,
   BrandStats,
@@ -33,15 +34,44 @@ import {
   BranchComparisonChart,
   ChannelAovChart,
 } from "@/components/Charts";
-import { KitchenSlaHeatmap } from "@/components/KitchenSlaHeatmap";
-import { RealtimeKitchenAlerts } from "@/components/RealtimeKitchenAlerts";
-import { CanceledOrderInspector } from "@/components/CanceledOrderInspector";
-import { MenuEngineeringMatrix } from "@/components/MenuEngineeringMatrix";
-import { HourlyLaborEfficiencyChart } from "@/components/HourlyLaborEfficiencyChart";
-import {
-  RecipeBomModal,
-  type InitialRecipeBomTarget,
-} from "@/components/RecipeBomModal";
+import type { InitialRecipeBomTarget } from "@/components/RecipeBomModal";
+
+const TabPanelSkeleton = () => (
+  <div className="cockpit-panel rounded-2xl p-6 space-y-4 animate-pulse">
+    <div className="h-5 w-56 rounded-lg bg-[var(--bg-surface-3)]" />
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="h-24 rounded-xl bg-[var(--bg-surface-2)]" />
+      <div className="h-24 rounded-xl bg-[var(--bg-surface-2)]" />
+      <div className="h-24 rounded-xl bg-[var(--bg-surface-2)]" />
+    </div>
+    <div className="h-64 rounded-xl bg-[var(--bg-surface-2)]" />
+  </div>
+);
+
+const KitchenSlaHeatmap = dynamic(
+  () => import("@/components/KitchenSlaHeatmap").then((m) => m.KitchenSlaHeatmap),
+  { ssr: false, loading: TabPanelSkeleton }
+);
+const RealtimeKitchenAlerts = dynamic(
+  () => import("@/components/RealtimeKitchenAlerts").then((m) => m.RealtimeKitchenAlerts),
+  { ssr: false }
+);
+const CanceledOrderInspector = dynamic(
+  () => import("@/components/CanceledOrderInspector").then((m) => m.CanceledOrderInspector),
+  { ssr: false, loading: TabPanelSkeleton }
+);
+const MenuEngineeringMatrix = dynamic(
+  () => import("@/components/MenuEngineeringMatrix").then((m) => m.MenuEngineeringMatrix),
+  { ssr: false, loading: TabPanelSkeleton }
+);
+const HourlyLaborEfficiencyChart = dynamic(
+  () => import("@/components/HourlyLaborEfficiencyChart").then((m) => m.HourlyLaborEfficiencyChart),
+  { ssr: false, loading: TabPanelSkeleton }
+);
+const RecipeBomModal = dynamic(
+  () => import("@/components/RecipeBomModal").then((m) => m.RecipeBomModal),
+  { ssr: false }
+);
 import {
   DollarSign,
   TrendingUp,
@@ -76,8 +106,8 @@ interface DashboardWorkspaceProps {
   weeklyDayPerformance?: WeeklyDayPerformancePoint[];
   primeCost?: PrimeCostSummary;
   heroBoms: HeroRecipeBomSummary[];
-  slaDiagnostic: KitchenSlaDiagnostic;
-  cancellationDiagnostic: CanceledOrdersDiagnostic;
+  slaDiagnostic?: KitchenSlaDiagnostic;
+  cancellationDiagnostic?: CanceledOrdersDiagnostic;
   cateringSummary?: CateringExecutiveSummary | null;
   menuEngineeringReport?: GlobalMenuEngineeringReport;
   hourlyLaborReport?: HourlyLaborEfficiencyReport;
@@ -169,6 +199,95 @@ export function DashboardWorkspace({
   const [pnlPriceNudgeRp, setPnlPriceNudgeRp] = useState<number>(0);
   const [pnlPromoCapPct, setPnlPromoCapPct] = useState<number>(0);
   const [pnlCogsSavePct, setPnlCogsSavePct] = useState<number>(0);
+
+  // On-demand tab data cache (keyed by filterQs)
+  const [lazyTabData, setLazyTabData] = useState<{
+    filterKey: string;
+    slaDiagnostic?: KitchenSlaDiagnostic;
+    cancellationDiagnostic?: CanceledOrdersDiagnostic;
+    menuEngineeringReport?: GlobalMenuEngineeringReport;
+    hourlyLaborReport?: HourlyLaborEfficiencyReport;
+  }>({
+    filterKey: filterQs,
+    slaDiagnostic,
+    cancellationDiagnostic,
+    menuEngineeringReport,
+    hourlyLaborReport,
+  });
+  const inFlightTabRef = useRef<Set<string>>(new Set());
+
+  // Reset cached lazy data when filters change
+  useEffect(() => {
+    setLazyTabData({
+      filterKey: filterQs,
+      slaDiagnostic,
+      cancellationDiagnostic,
+      menuEngineeringReport,
+      hourlyLaborReport,
+    });
+    inFlightTabRef.current.clear();
+  }, [filterQs, slaDiagnostic, cancellationDiagnostic, menuEngineeringReport, hourlyLaborReport]);
+
+  const effectiveSla = lazyTabData.filterKey === filterQs ? lazyTabData.slaDiagnostic : undefined;
+  const effectiveCancellations = lazyTabData.filterKey === filterQs ? lazyTabData.cancellationDiagnostic : undefined;
+  const effectiveMenuEng = lazyTabData.filterKey === filterQs ? lazyTabData.menuEngineeringReport : undefined;
+  const effectiveHourlyLabor = lazyTabData.filterKey === filterQs ? lazyTabData.hourlyLaborReport : undefined;
+
+  useEffect(() => {
+    const needsMenu = (activeTab === "menu_engineering" || activeTab === "all") && !effectiveMenuEng;
+    const needsLabor = (activeTab === "labor_efficiency" || activeTab === "all") && !effectiveHourlyLabor;
+    const needsSla = (activeTab === "sla" || activeTab === "all") && !effectiveSla;
+    const needsCancel = (activeTab === "cancellations" || activeTab === "all") && !effectiveCancellations;
+
+    let tabToFetch: string | null = null;
+    if (activeTab === "all" && (needsMenu || needsLabor || needsSla || needsCancel)) {
+      tabToFetch = "all";
+    } else if (needsMenu) {
+      tabToFetch = "menu_engineering";
+    } else if (needsLabor) {
+      tabToFetch = "labor_efficiency";
+    } else if (needsSla) {
+      tabToFetch = "sla";
+    } else if (needsCancel) {
+      tabToFetch = "cancellations";
+    }
+
+    if (!tabToFetch) return;
+    const reqKey = `${filterQs}|${tabToFetch}`;
+    if (inFlightTabRef.current.has(reqKey)) return;
+    inFlightTabRef.current.add(reqKey);
+
+    let cancelled = false;
+
+    const qs = filterQs ? `${filterQs}&tab=${tabToFetch}` : `?tab=${tabToFetch}`;
+    fetch(`/api/dashboard/tab${qs}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (cancelled || !payload) return;
+        setLazyTabData((prev) => ({
+          ...(prev.filterKey === filterQs ? prev : { filterKey: filterQs }),
+          ...(payload.slaDiagnostic ? { slaDiagnostic: payload.slaDiagnostic } : {}),
+          ...(payload.cancellationDiagnostic ? { cancellationDiagnostic: payload.cancellationDiagnostic } : {}),
+          ...(payload.menuEngineeringReport ? { menuEngineeringReport: payload.menuEngineeringReport } : {}),
+          ...(payload.hourlyLaborReport ? { hourlyLaborReport: payload.hourlyLaborReport } : {}),
+        }));
+      })
+      .catch((err) => console.error("[Lazy Tab Fetch Error]", err))
+      .finally(() => {
+        inFlightTabRef.current.delete(reqKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTab,
+    filterQs,
+    effectiveMenuEng,
+    effectiveHourlyLabor,
+    effectiveSla,
+    effectiveCancellations,
+  ]);
 
   const showOverview = activeTab === "overview" || activeTab === "all";
   const showMenuEngineering = activeTab === "menu_engineering" || activeTab === "all";
@@ -1032,15 +1151,23 @@ export function DashboardWorkspace({
       {/* =========================================================================
           TAB: STRATEGIC MENU ENGINEERING (BCG MATRIX) & SKU NET CONTRIBUTION
           ========================================================================= */}
-      {showMenuEngineering && menuEngineeringReport && (
-        <MenuEngineeringMatrix report={menuEngineeringReport} />
+      {showMenuEngineering && (
+        effectiveMenuEng ? (
+          <MenuEngineeringMatrix report={effectiveMenuEng} />
+        ) : (
+          <TabPanelSkeleton />
+        )
       )}
 
       {/* =========================================================================
           TAB: HOURLY LABOR EFFICIENCY & SPLH (SALES PER LABOR HOUR)
           ========================================================================= */}
-      {showLaborEfficiency && hourlyLaborReport && (
-        <HourlyLaborEfficiencyChart report={hourlyLaborReport} />
+      {showLaborEfficiency && (
+        effectiveHourlyLabor ? (
+          <HourlyLaborEfficiencyChart report={effectiveHourlyLabor} />
+        ) : (
+          <TabPanelSkeleton />
+        )
       )}
 
       {/* =========================================================================
@@ -2001,7 +2128,11 @@ export function DashboardWorkspace({
       {showSla && (
         <div className="space-y-5">
           <RealtimeKitchenAlerts />
-          <KitchenSlaHeatmap diagnostic={slaDiagnostic} />
+          {effectiveSla ? (
+            <KitchenSlaHeatmap diagnostic={effectiveSla} />
+          ) : (
+            <TabPanelSkeleton />
+          )}
         </div>
       )}
 
@@ -2009,14 +2140,20 @@ export function DashboardWorkspace({
           TAB 4: CANCELLED ORDER & REVENUE LEAKAGE INSPECTOR
           ========================================================================= */}
       {showCancellations && (
-        <CanceledOrderInspector diagnostic={cancellationDiagnostic} />
+        effectiveCancellations ? (
+          <CanceledOrderInspector diagnostic={effectiveCancellations} />
+        ) : (
+          <TabPanelSkeleton />
+        )
       )}
 
-      <RecipeBomModal
-        isOpen={bomModalOpen}
-        onClose={() => setBomModalOpen(false)}
-        initialTarget={bomModalTarget}
-      />
+      {bomModalOpen && (
+        <RecipeBomModal
+          isOpen={bomModalOpen}
+          onClose={() => setBomModalOpen(false)}
+          initialTarget={bomModalTarget}
+        />
+      )}
     </div>
   );
 }

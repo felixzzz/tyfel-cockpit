@@ -121,8 +121,13 @@ export function FilterBar({
     currentBranch !== "all" || currentRange !== "7d" || Boolean(searchParams.get("from"));
 
   return (
-    <div className="cockpit-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+    <div className="cockpit-panel rounded-2xl p-3.5 sm:p-4 space-y-3 relative overflow-hidden">
+      {isPending && (
+        <div className="absolute top-0 left-0 right-0 h-0.5 bg-[var(--accent-primary)]/20 overflow-hidden">
+          <div className="h-full w-1/2 bg-[var(--accent-primary)] animate-pulse" />
+        </div>
+      )}
+      <div className={`flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 transition-opacity ${isPending ? "opacity-75" : ""}`}>
         {/* Left: Outlet Selector */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] shrink-0">

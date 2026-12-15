@@ -879,6 +879,7 @@ export const SHEET_DIAGNOSTICS: SheetCleanupInsight[] = [
 
 const globalForCatering = globalThis as unknown as {
   __fnbCateringSchemaEnsured?: boolean;
+  __fnbCateringSchemaPromise?: Promise<void> | null;
 };
 
 export async function initializeCateringSchemaAndSeed(
@@ -1043,8 +1044,29 @@ export async function initializeCateringSchemaAndSeed(
 
 async function ensureCateringReady(): Promise<void> {
   if (globalForCatering.__fnbCateringSchemaEnsured) return;
-  globalForCatering.__fnbCateringSchemaEnsured = true;
-  await initializeCateringSchemaAndSeed();
+  if (!globalForCatering.__fnbCateringSchemaPromise) {
+    globalForCatering.__fnbCateringSchemaPromise = (async () => {
+      // Fast-path: avoid running 3x CREATE TABLE IF NOT EXISTS DDL statements on every cold start
+      // when tables are already provisioned and populated.
+      try {
+        const probe = await runQuery<{ ok: number }>(
+          `SELECT 1 AS ok FROM catering_customers LIMIT 1;`
+        );
+        if (probe.length > 0) {
+          globalForCatering.__fnbCateringSchemaEnsured = true;
+          return;
+        }
+      } catch {
+        // Table missing or uninitialized — fall through to DDL + seed
+      }
+      await initializeCateringSchemaAndSeed();
+      globalForCatering.__fnbCateringSchemaEnsured = true;
+    })().catch((err) => {
+      globalForCatering.__fnbCateringSchemaPromise = null;
+      throw err;
+    });
+  }
+  await globalForCatering.__fnbCateringSchemaPromise;
 }
 
 // ============================================================================

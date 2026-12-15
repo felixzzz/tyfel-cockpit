@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
   getExecutiveSummary,
   getBrandBreakdown,
@@ -10,15 +11,12 @@ import {
   getDailyRevenueTrend,
   getWeeklyDayPerformance,
   getHeroRecipeBoms,
-  getKitchenSlaDiagnostic,
-  getCanceledOrdersDiagnostic,
   getPrimeCostSummary,
   getDataFreshness,
-  getGlobalMenuEngineering,
-  getHourlyLaborEfficiency,
   QueryFilters,
 } from "@/lib/queries";
 import { getCateringExecutiveSummary } from "@/lib/catering";
+import { verifySession, SESSION_COOKIE, LEGACY_SESSION_COOKIE } from "@/lib/session";
 import { FilterBar } from "@/components/FilterBar";
 import { DataFreshnessBar } from "@/components/DataFreshnessBar";
 import { DashboardWorkspace } from "@/components/DashboardWorkspace";
@@ -36,6 +34,15 @@ interface PageProps {
 }
 
 export default async function DashboardPage({ searchParams }: PageProps) {
+  // Avoid running heavy DB queries for unauthenticated visitors (AppShell shows login screen)
+  const cookieStore = await cookies();
+  const token =
+    cookieStore.get(SESSION_COOKIE)?.value ||
+    cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
+  if (!token || !(await verifySession(token))) {
+    return null;
+  }
+
   const resolvedSearchParams = await searchParams;
   const defaultRange = resolvedSearchParams?.from || resolvedSearchParams?.to ? undefined : "7d";
   const selectedRange = resolvedSearchParams?.range ?? defaultRange;
@@ -46,6 +53,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     to: resolvedSearchParams?.to,
   };
 
+  // Only load default Overview + Economics queries on initial SSR.
+  // Heavy secondary tabs (SLA, Cancellations, Menu Engineering, Labor Efficiency)
+  // are loaded on-demand via /api/dashboard/tab when opened.
   const [
     summary,
     brands,
@@ -56,13 +66,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     dailyTrend,
     weeklyDayPerformance,
     heroBoms,
-    slaDiagnostic,
-    cancellationDiagnostic,
     primeCost,
     freshness,
     cateringSummary,
-    menuEngineeringReport,
-    hourlyLaborReport,
   ] = await Promise.all([
     getExecutiveSummary(filters),
     getBrandBreakdown(filters),
@@ -73,13 +79,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     getDailyRevenueTrend(filters),
     getWeeklyDayPerformance(filters),
     getHeroRecipeBoms(filters),
-    getKitchenSlaDiagnostic(filters),
-    getCanceledOrdersDiagnostic(filters),
     getPrimeCostSummary(filters),
     getDataFreshness(filters),
     getCateringExecutiveSummary(),
-    getGlobalMenuEngineering(filters),
-    getHourlyLaborEfficiency(filters),
   ]);
 
   // Construct query string for persistent brand navigation
@@ -192,11 +194,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
         weeklyDayPerformance={weeklyDayPerformance}
         primeCost={primeCost}
         heroBoms={heroBoms}
-        slaDiagnostic={slaDiagnostic}
-        cancellationDiagnostic={cancellationDiagnostic}
         cateringSummary={cateringSummary}
-        menuEngineeringReport={menuEngineeringReport}
-        hourlyLaborReport={hourlyLaborReport}
         filterQs={filterQs}
       />
     </main>

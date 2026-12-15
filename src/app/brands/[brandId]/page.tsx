@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
   getBrandDetail,
   ALL_BRAND_NAV,
@@ -7,6 +8,7 @@ import {
 } from "@/lib/queries";
 import { getBrandTheme } from "@/lib/brandTheme";
 import { getCateringExecutiveSummary } from "@/lib/catering";
+import { verifySession, SESSION_COOKIE, LEGACY_SESSION_COOKIE } from "@/lib/session";
 import { FilterBar } from "@/components/FilterBar";
 import { BrandWorkspace } from "@/components/BrandWorkspace";
 import {
@@ -43,6 +45,14 @@ interface PageProps {
 }
 
 export default async function BrandDetailPage({ params, searchParams }: PageProps) {
+  const cookieStore = await cookies();
+  const token =
+    cookieStore.get(SESSION_COOKIE)?.value ||
+    cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
+  if (!token || !(await verifySession(token))) {
+    return null;
+  }
+
   const { brandId } = await params;
   const resolvedSearchParams = await searchParams;
   const defaultRange = resolvedSearchParams?.from || resolvedSearchParams?.to ? undefined : "7d";

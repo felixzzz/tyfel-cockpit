@@ -667,22 +667,36 @@ export function buildDateAndBranchFilterClause(filters?: QueryFilters, tablePref
   const validTo = filters?.to && DATE_REGEX.test(filters.to.trim()) ? filters.to.trim() : null;
 
   if (validFrom && validTo) {
-    clauses.push(`CAST(${p}created_at AS DATE) >= '${validFrom}'`);
-    clauses.push(`CAST(${p}created_at AS DATE) <= '${validTo}'`);
+    clauses.push(`${p}created_at >= '${validFrom}'::date`);
+    clauses.push(`${p}created_at < ('${validTo}'::date + INTERVAL '1 day')`);
   } else if (validFrom) {
-    clauses.push(`CAST(${p}created_at AS DATE) >= '${validFrom}'`);
+    clauses.push(`${p}created_at >= '${validFrom}'::date`);
   } else if (validTo) {
-    clauses.push(`CAST(${p}created_at AS DATE) <= '${validTo}'`);
+    clauses.push(`${p}created_at < ('${validTo}'::date + INTERVAL '1 day')`);
   } else if (filters?.range) {
     const r = filters.range.toLowerCase();
     if (r === 'today') {
-      clauses.push(`CAST(${p}created_at AS DATE) = CAST((SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders) AS DATE)`);
+      clauses.push(
+        `${p}created_at >= date_trunc('day', (SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders))`
+      );
+      clauses.push(
+        `${p}created_at < date_trunc('day', (SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders)) + INTERVAL '1 day'`
+      );
     } else if (r === 'yesterday') {
-      clauses.push(`CAST(${p}created_at AS DATE) = CAST((SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders) AS DATE) - INTERVAL '1 day'`);
+      clauses.push(
+        `${p}created_at >= date_trunc('day', (SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders)) - INTERVAL '1 day'`
+      );
+      clauses.push(
+        `${p}created_at < date_trunc('day', (SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders))`
+      );
     } else if (r === '7d') {
-      clauses.push(`CAST(${p}created_at AS DATE) >= CAST((SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders) AS DATE) - INTERVAL '6 days'`);
+      clauses.push(
+        `${p}created_at >= date_trunc('day', (SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders)) - INTERVAL '6 days'`
+      );
     } else if (r === '30d') {
-      clauses.push(`CAST(${p}created_at AS DATE) >= CAST((SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders) AS DATE) - INTERVAL '29 days'`);
+      clauses.push(
+        `${p}created_at >= date_trunc('day', (SELECT COALESCE(MAX(created_at), CURRENT_DATE) FROM fact_orders)) - INTERVAL '29 days'`
+      );
     }
   }
 

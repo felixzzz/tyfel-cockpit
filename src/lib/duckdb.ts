@@ -1405,7 +1405,9 @@ function createLayerbaseHttpInstance(options: {
   } as unknown as DuckDBInstance;
 }
 
-let pgSqlClient: postgres.Sql | null = null;
+const globalForPgPool = globalThis as unknown as {
+  __postgresClient?: postgres.Sql;
+};
 
 function translateDuckDbToPostgresSql(sqlText: string): string {
   return sqlText
@@ -1417,17 +1419,18 @@ function translateDuckDbToPostgresSql(sqlText: string): string {
 }
 
 function createPostgresInstance(connectionString: string): DuckDBInstance {
-  if (!pgSqlClient) {
-    pgSqlClient = postgres(connectionString, {
+  // Share a single global Postgres pool with src/db/index.ts to prevent
+  // dual-pool exhaustion and HMR connection leaks in dev mode.
+  const sql =
+    globalForPgPool.__postgresClient ||
+    (globalForPgPool.__postgresClient = postgres(connectionString, {
       ssl: 'require',
-      max: 20,
-      idle_timeout: 30,
+      max: 15,
+      idle_timeout: 20,
       connect_timeout: 10,
       prepare: false, // Required for transaction-mode connection poolers
       onnotice: () => {}, // Silence notice spam (e.g., relation already exists)
-    });
-  }
-  const sql = pgSqlClient;
+    }));
 
   const conn = {
     async run(queryText: string) {

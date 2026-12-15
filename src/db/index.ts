@@ -16,10 +16,11 @@ export const client =
   globalForDb.__postgresClient ||
   (globalForDb.__postgresClient = postgres(connectionString, {
     ssl: 'require',
-    max: 10,
+    max: 15,
     idle_timeout: 20,
     connect_timeout: 10,
     prepare: false, // Recommended for transaction-mode connection poolers
+    onnotice: () => {},
   }));
 
 export const db = drizzle(client, { schema });

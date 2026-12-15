@@ -32,64 +32,53 @@ export function RealtimeKitchenAlerts() {
   const [lastPing, setLastPing] = useState<string>('');
 
   useEffect(() => {
-    let eventSource: EventSource | null = null;
-    let reconnectTimeout: NodeJS.Timeout | null = null;
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let inFlight = false;
 
-    function connect() {
+    async function fetchSnapshot() {
+      if (cancelled || inFlight || (typeof document !== 'undefined' && document.hidden)) {
+        return;
+      }
+      inFlight = true;
       try {
-        eventSource = new EventSource('/api/realtime/kitchen');
-
-        eventSource.addEventListener('connected', () => {
-          setConnected(true);
+        const res = await fetch('/api/realtime/kitchen?mode=snapshot', {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
         });
-
-        eventSource.addEventListener('sla_snapshot', (e) => {
-          try {
-            const data = JSON.parse(e.data);
-            if (data.stats) setStats(data.stats);
-            if (data.recentOrders) setRecentOrders(data.recentOrders);
-            setConnected(true);
-            setLastPing(new Date().toLocaleTimeString('id-ID'));
-          } catch (err) {
-            console.error('Error parsing sla_snapshot:', err);
-          }
-        });
-
-        eventSource.addEventListener('heartbeat', (e) => {
-          try {
-            const data = JSON.parse(e.data);
-            setConnected(true);
-            setLastPing(new Date().toLocaleTimeString('id-ID'));
-            if (data.latestOrder?.kpt_sla_breach) {
-              setLatestAlert(
-                `SLA Breach Alert: Order #${data.latestOrder.order_id} (${data.latestOrder.brand}) took ${data.latestOrder.prep_time_minutes}m prep time!`
-              );
-            }
-          } catch {
-            // ignore
-          }
-        });
-
-        eventSource.onerror = () => {
-          setConnected(false);
-          if (eventSource) {
-            eventSource.close();
-            eventSource = null;
-          }
-          // Attempt reconnect after 5s
-          reconnectTimeout = setTimeout(connect, 5000);
-        };
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.stats) setStats(data.stats);
+        if (Array.isArray(data.recentOrders)) setRecentOrders(data.recentOrders);
+        if (data.latestOrder?.kpt_sla_breach) {
+          setLatestAlert(
+            `SLA Breach Alert: Order #${data.latestOrder.order_id} (${data.latestOrder.brand}) took ${data.latestOrder.prep_time_minutes}m prep time!`
+          );
+        }
+        setConnected(true);
+        setLastPing(new Date().toLocaleTimeString('id-ID'));
       } catch {
-        setConnected(false);
-        reconnectTimeout = setTimeout(connect, 5000);
+        if (!cancelled) setConnected(false);
+      } finally {
+        inFlight = false;
       }
     }
 
-    connect();
+    fetchSnapshot();
+    pollTimer = setInterval(fetchSnapshot, 30000);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        fetchSnapshot();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      if (eventSource) eventSource.close();
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      cancelled = true;
+      if (pollTimer) clearInterval(pollTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 

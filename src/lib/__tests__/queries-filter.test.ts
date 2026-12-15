@@ -18,8 +18,8 @@ describe('SQL Date & Branch Filter Sanitization', () => {
 
   it('validates strictly formatted ISO dates and ignores invalid/malformed dates', () => {
     const safeDates = buildDateAndBranchFilterClause({ from: '2026-10-01', to: '2026-10-07' });
-    expect(safeDates).toContain("CAST(created_at AS DATE) >= '2026-10-01'");
-    expect(safeDates).toContain("CAST(created_at AS DATE) <= '2026-10-07'");
+    expect(safeDates).toContain("created_at >= '2026-10-01'::date");
+    expect(safeDates).toContain("created_at < ('2026-10-07'::date + INTERVAL '1 day')");
 
     const maliciousFrom = buildDateAndBranchFilterClause({
       from: "2026-10-01' OR 1=1; --",
@@ -27,7 +27,7 @@ describe('SQL Date & Branch Filter Sanitization', () => {
     });
     // Malicious 'from' should fail DATE_REGEX and be ignored, while valid 'to' is preserved
     expect(maliciousFrom).not.toContain("OR 1=1");
-    expect(maliciousFrom).toContain("CAST(created_at AS DATE) <= '2026-10-07'");
+    expect(maliciousFrom).toContain("created_at < ('2026-10-07'::date + INTERVAL '1 day')");
   });
 
   it('supports standard range keywords', () => {

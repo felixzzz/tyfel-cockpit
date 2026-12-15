@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, Suspense } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "./ThemeProvider";
 import { getBrandTheme } from "@/lib/brandTheme";
 import { StaffLoginScreen } from "./StaffLoginScreen";
@@ -282,7 +282,7 @@ function NavigationContent({
 
 // ─── AppShell ─────────────────────────────────────────────────────────────────
 
-interface CurrentUser {
+export interface CurrentUser {
   id:          string;
   email:       string;
   name:        string;
@@ -290,33 +290,28 @@ interface CurrentUser {
   permissions: string[];
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: CurrentUser | null;
+}) {
   const { theme, setTheme } = useTheme();
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed,            setCollapsed]            = useState(false);
   const [mobileOpen,           setMobileOpen]           = useState(false);
-  const [isStaffAuthenticated, setIsStaffAuthenticated] = useState<boolean | null>(null);
-  const [currentUser,          setCurrentUser]          = useState<CurrentUser | null>(null);
+  const [isStaffAuthenticated, setIsStaffAuthenticated] = useState<boolean>(Boolean(initialUser));
+  const [currentUser,          setCurrentUser]          = useState<CurrentUser | null>(initialUser);
 
   const isCustomerPortal = pathname.startsWith("/catering/portal");
-
-  useEffect(() => {
-    if (isCustomerPortal) return;
-
-    fetch("/api/auth/login")
-      .then((r) => r.json())
-      .then((d) => {
-        const auth = Boolean(d.authenticated);
-        setIsStaffAuthenticated(auth);
-        if (auth && d.user) setCurrentUser(d.user as CurrentUser);
-      })
-      .catch(() => setIsStaffAuthenticated(false));
-  }, [pathname, isCustomerPortal]);
 
   async function handleLogout() {
     try { await fetch("/api/auth/login", { method: "DELETE" }); } catch {}
     setCurrentUser(null);
     setIsStaffAuthenticated(false);
+    router.refresh();
   }
 
   // ── 1. Customer portal — standalone, no nav ──────────────────────────────
@@ -328,22 +323,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // ── 2. Loading ────────────────────────────────────────────────────────────
-  if (isStaffAuthenticated === null) {
-    return (
-      <div className="min-h-screen bg-[var(--bg-canvas)] flex items-center justify-center p-4">
-        <div className="w-8 h-8 rounded-full border-2 border-[var(--accent-primary)] border-t-transparent animate-spin" />
-      </div>
-    );
-  }
-
-  // ── 3. Login screen ───────────────────────────────────────────────────────
+  // ── 2. Login screen ───────────────────────────────────────────────────────
   if (!isStaffAuthenticated) {
     return (
       <StaffLoginScreen
         onSuccess={(user) => {
           setCurrentUser(user as CurrentUser);
           setIsStaffAuthenticated(true);
+          router.refresh();
         }}
       />
     );
