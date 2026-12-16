@@ -67,6 +67,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const source = (formData.get('source') as string) || req.headers.get('x-ingest-source') || 'manual';
+    const outletId = (formData.get('outletId') as string) || 'all';
+
     const summaries: IngestSummary[] = [];
     const errors: { fileName: string; error: string }[] = [];
 
@@ -75,7 +78,7 @@ export async function POST(req: NextRequest) {
       try {
         const arrayBuf = await file.arrayBuffer();
         const buffer = Buffer.from(arrayBuf);
-        const summary = await processUploadedFile(file.name, buffer);
+        const summary = await processUploadedFile(file.name, buffer, { source, outletId });
         summaries.push(summary);
       } catch (err: unknown) {
         console.error(`[Ingest Error] Failed processing ${file.name}:`, err);

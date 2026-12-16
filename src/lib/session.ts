@@ -23,11 +23,12 @@ function getJwtSecret(): Uint8Array {
 }
 
 export interface SessionPayload {
-  sub:         string;       // user id
-  email:       string;
-  name:        string;
-  role:        'superadmin' | 'admin' | 'staff';
-  permissions: Permission[]; // granular feature access
+  sub:             string;       // user id
+  email:           string;
+  name:            string;
+  role:            'superadmin' | 'admin' | 'staff';
+  permissions:     Permission[]; // granular feature access
+  allowedOutlets?: string[];     // multi-outlet scope ('*' = all outlets)
 }
 
 export async function signSession(payload: SessionPayload): Promise<string> {
@@ -42,11 +43,14 @@ export async function verifySession(token: string): Promise<SessionPayload | nul
   try {
     const { payload } = await jwtVerify(token, getJwtSecret());
     return {
-      sub:         payload.sub as string,
-      email:       payload.email as string,
-      name:        payload.name  as string,
-      role:        payload.role  as 'superadmin' | 'admin' | 'staff',
-      permissions: (payload.permissions as Permission[]) ?? [],
+      sub:            payload.sub as string,
+      email:          payload.email as string,
+      name:           payload.name  as string,
+      role:           payload.role  as 'superadmin' | 'admin' | 'staff',
+      permissions:    (payload.permissions as Permission[]) ?? [],
+      allowedOutlets: Array.isArray(payload.allowedOutlets)
+        ? (payload.allowedOutlets as string[])
+        : ['*'],
     };
   } catch {
     return null;

@@ -5,6 +5,7 @@ import {
   ensureDir,
   getRollingDateRange,
   loadEnvLocal,
+  reportSyncStatus,
   uploadFilesToIngest,
   withRetry,
 } from './sync/utils.mjs';
@@ -55,6 +56,7 @@ async function main() {
     }
   } else {
     if (opts.source === 'all' || opts.source === 'klikit') {
+      const t0 = Date.now();
       try {
         const files = await withRetry('Klikit', () =>
           syncKlikit({ startDate, endDate, downloadsDir, headless: !opts.headful })
@@ -63,10 +65,19 @@ async function main() {
       } catch (err) {
         console.error(`[Klikit] Failed permanently: ${err.message}`);
         failures.push({ source: 'klikit', error: err.message });
+        await reportSyncStatus({
+          source: 'sync-klikit',
+          status: 'FAILED',
+          errorMessage: err.message,
+          minDate: startDate,
+          maxDate: endDate,
+          durationMs: Date.now() - t0,
+        });
       }
     }
 
     if (opts.source === 'all' || opts.source === 'majoo') {
+      const t0 = Date.now();
       try {
         const files = await withRetry('Majoo', () =>
           syncMajoo({ startDate, endDate, downloadsDir, headless: !opts.headful })
@@ -75,6 +86,14 @@ async function main() {
       } catch (err) {
         console.error(`[Majoo] Failed permanently: ${err.message}`);
         failures.push({ source: 'majoo', error: err.message });
+        await reportSyncStatus({
+          source: 'sync-majoo',
+          status: 'FAILED',
+          errorMessage: err.message,
+          minDate: startDate,
+          maxDate: endDate,
+          durationMs: Date.now() - t0,
+        });
       }
     }
   }
@@ -82,7 +101,12 @@ async function main() {
   console.log(`\n[Sync] Collected ${collectedFiles.length} file(s).`);
 
   if (!opts.dryRun && collectedFiles.length > 0) {
-    const result = await withRetry('Upload /api/ingest', () => uploadFilesToIngest(collectedFiles), 2);
+    const sourceTag = opts.source === 'all' ? 'sync-daily' : `sync-${opts.source}`;
+    const result = await withRetry(
+      'Upload /api/ingest',
+      () => uploadFilesToIngest(collectedFiles, sourceTag),
+      2
+    );
     console.log(
       `[Ingest] Uploaded: ${result.successCount ?? 0} succeeded, ${result.errorCount ?? 0} failed.`
     );

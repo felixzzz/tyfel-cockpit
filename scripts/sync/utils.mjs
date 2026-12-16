@@ -112,9 +112,52 @@ export async function withRetry(label, fn, maxAttempts = 2) {
 }
 
 /**
+ * Detects CAPTCHA, OTP, or expired login walls so scrapers fail fast with clear diagnostics.
+ */
+export async function detectAuthOrCaptchaBlock(page, sourceLabel) {
+  const url = page.url().toLowerCase();
+  if (url.includes('/login') || url.includes('/auth/login') || url.includes('signin')) {
+    return `${sourceLabel}: AUTH_EXPIRED (redirected to login: ${page.url()})`;
+  }
+  const hasCaptcha = await page
+    .locator('iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"], [class*="captcha" i]')
+    .first()
+    .isVisible()
+    .catch(() => false);
+  if (hasCaptcha) {
+    return `${sourceLabel}: CAPTCHA_REQUIRED (bot/human verification challenge detected — run with --headful to refresh .sync-profiles)`;
+  }
+  const hasOtp = await page
+    .locator('input[name*="otp" i], input[placeholder*="otp" i], input[autocomplete="one-time-code"]')
+    .first()
+    .isVisible()
+    .catch(() => false);
+  if (hasOtp) {
+    return `${sourceLabel}: OTP_REQUIRED (2FA verification prompt detected — run with --headful to refresh .sync-profiles)`;
+  }
+  return null;
+}
+
+/**
+ * Best-effort date range input filler for portals that expose standard date inputs.
+ */
+export async function applyDateRangeInputs(page, startDate, endDate) {
+  const dateInputs = page.locator('input[type="date"], input[name*="start" i], input[name*="end" i]');
+  const count = await dateInputs.count().catch(() => 0);
+  if (count >= 2) {
+    await dateInputs.nth(0).fill(startDate).catch(() => {});
+    await dateInputs.nth(1).fill(endDate).catch(() => {});
+    await dateInputs.nth(1).press('Enter').catch(() => {});
+    await page.waitForTimeout(800);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Uploads downloaded CSV/XLSX files to Tyfel Hub POST /api/ingest using INGEST_CRON_SECRET.
  */
-export async function uploadFilesToIngest(filePaths) {
+export async function uploadFilesToIngest(filePaths, source = 'sync-daily') {
   if (!filePaths.length) {
     console.log('[Ingest] No files to upload.');
     return { success: true, successCount: 0, errorCount: 0, summaries: [], errors: [] };
@@ -127,6 +170,7 @@ export async function uploadFilesToIngest(filePaths) {
   }
 
   const form = new FormData();
+  form.append('source', source);
   for (const filePath of filePaths) {
     const buffer = fs.readFileSync(filePath);
     const fileName = path.basename(filePath);
@@ -140,6 +184,7 @@ export async function uploadFilesToIngest(filePaths) {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${secret}`,
+      'x-ingest-source': source,
     },
     body: form,
   });
@@ -149,4 +194,40 @@ export async function uploadFilesToIngest(filePaths) {
     throw new Error(`POST ${baseUrl}/api/ingest failed (${res.status}): ${payload.error || res.statusText}`);
   }
   return payload;
+}
+
+/**
+ * Reports sync failures/telemetry to /api/ingest/sync-status and optional SYNC_ALERT_WEBHOOK_URL.
+ */
+export async function reportSyncStatus({ source, status, errorMessage, minDate, maxDate, durationMs }) {
+  const baseUrl = (process.env.TYFEL_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const secret = process.env.INGEST_CRON_SECRET;
+  if (secret && secret.length >= 16) {
+    await fetch(`${baseUrl}/api/ingest/sync-status`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secret}`,
+      },
+      body: JSON.stringify({ source, status, errorMessage, minDate, maxDate, durationMs }),
+    }).catch((err) => {
+      console.warn('[Sync Telemetry] Could not reach /api/ingest/sync-status:', err.message);
+    });
+  }
+
+  const webhookUrl = process.env.SYNC_ALERT_WEBHOOK_URL;
+  if (webhookUrl && status === 'FAILED') {
+    await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: `[Tyfel Hub Sync FAILED] ${source} (${minDate || '?'} -> ${maxDate || '?'}): ${errorMessage}`,
+        source,
+        status,
+        errorMessage,
+        minDate,
+        maxDate,
+      }),
+    }).catch(() => {});
+  }
 }

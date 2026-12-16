@@ -9,6 +9,8 @@ import {
   STAFF_DEFAULT_PERMISSIONS,
   parsePermissions,
   serializePermissions,
+  parseAllowedOutlets,
+  serializeAllowedOutlets,
 } from './permissions';
 
 // ─── SQL Sanitization ────────────────────────────────────────────────────────
@@ -42,6 +44,7 @@ export interface DbUser {
   role: UserRole;
   password_hash: string;
   permissions: string; // JSON array string, e.g. '["overview","recipes"]'
+  allowed_outlets?: string; // JSON array string, e.g. '["*"]' or '["Greenville"]'
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -54,6 +57,7 @@ export interface PublicUser {
   name: string;
   role: UserRole;
   permissions: Permission[];
+  allowed_outlets: string[];
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -65,24 +69,26 @@ export interface PublicUser {
 export async function ensureUsersTable(): Promise<void> {
   await runQuery(`
     CREATE TABLE IF NOT EXISTS maus_users (
-      id            TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-      email         TEXT UNIQUE NOT NULL,
-      name          TEXT NOT NULL,
-      role          TEXT NOT NULL DEFAULT 'staff',
-      password_hash TEXT NOT NULL,
-      permissions   TEXT NOT NULL DEFAULT '[]',
-      is_active     BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      last_login_at TIMESTAMPTZ
+      id              TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+      email           TEXT UNIQUE NOT NULL,
+      name            TEXT NOT NULL,
+      role            TEXT NOT NULL DEFAULT 'staff',
+      password_hash   TEXT NOT NULL,
+      permissions     TEXT NOT NULL DEFAULT '[]',
+      allowed_outlets TEXT NOT NULL DEFAULT '["*"]',
+      is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_login_at   TIMESTAMPTZ
     )
   `);
 
-  // Migrate existing tables that don't have the permissions column yet
+  // Migrate existing tables that don't have permissions / allowed_outlets columns yet
   try {
     await runQuery(`ALTER TABLE maus_users ADD COLUMN IF NOT EXISTS permissions TEXT NOT NULL DEFAULT '[]'`);
+    await runQuery(`ALTER TABLE maus_users ADD COLUMN IF NOT EXISTS allowed_outlets TEXT NOT NULL DEFAULT '["*"]'`);
   } catch {
-    // Column already exists — ignore
+    // Columns already exist — ignore
   }
 }
 
@@ -90,15 +96,16 @@ export async function ensureUsersTable(): Promise<void> {
 
 function toPublicUser(row: DbUser): PublicUser {
   return {
-    id:            row.id,
-    email:         row.email,
-    name:          row.name,
-    role:          row.role,
-    permissions:   parsePermissions(row.permissions),
-    is_active:     row.is_active,
-    created_at:    row.created_at,
-    updated_at:    row.updated_at,
-    last_login_at: row.last_login_at,
+    id:              row.id,
+    email:           row.email,
+    name:            row.name,
+    role:            row.role,
+    permissions:     parsePermissions(row.permissions),
+    allowed_outlets: parseAllowedOutlets(row.allowed_outlets),
+    is_active:       row.is_active,
+    created_at:      row.created_at,
+    updated_at:      row.updated_at,
+    last_login_at:   row.last_login_at,
   };
 }
 
@@ -125,7 +132,7 @@ export async function getUserById(id: string): Promise<DbUser | null> {
 export async function listUsers(): Promise<PublicUser[]> {
   await ensureUsersTable();
   const rows = await runQuery<DbUser>(
-    `SELECT id, email, name, role, permissions, is_active, created_at, updated_at, last_login_at
+    `SELECT id, email, name, role, permissions, allowed_outlets, is_active, created_at, updated_at, last_login_at
      FROM maus_users
      ORDER BY created_at ASC`
   );
@@ -140,6 +147,7 @@ export async function createUser(params: {
   role: UserRole;
   passwordHash: string;
   permissions?: Permission[];
+  allowedOutlets?: string[];
 }): Promise<PublicUser> {
   await ensureUsersTable();
 
@@ -149,15 +157,17 @@ export async function createUser(params: {
 
   const defaultPerms = params.permissions
     ?? (params.role === 'admin' || params.role === 'superadmin' ? ADMIN_DEFAULT_PERMISSIONS : STAFF_DEFAULT_PERMISSIONS);
+  const defaultOutlets = params.allowedOutlets ?? ['*'];
   const safeEmail = safeSqlIdentifier(params.email.toLowerCase());
   const safeName  = safeSqlString(params.name);
   const safeHash  = safeSqlString(params.passwordHash);
   const safePerms = safeSqlString(serializePermissions(defaultPerms));
+  const safeOutlets = safeSqlString(serializeAllowedOutlets(defaultOutlets));
 
   const rows = await runQuery<DbUser>(`
-    INSERT INTO maus_users (email, name, role, password_hash, permissions)
-    VALUES ('${safeEmail}', '${safeName}', '${params.role}', '${safeHash}', '${safePerms}')
-    RETURNING id, email, name, role, permissions, is_active, created_at, updated_at, last_login_at
+    INSERT INTO maus_users (email, name, role, password_hash, permissions, allowed_outlets)
+    VALUES ('${safeEmail}', '${safeName}', '${params.role}', '${safeHash}', '${safePerms}', '${safeOutlets}')
+    RETURNING id, email, name, role, permissions, allowed_outlets, is_active, created_at, updated_at, last_login_at
   `);
   return toPublicUser(rows[0]);
 }
@@ -170,6 +180,7 @@ export async function updateUser(
     is_active: boolean;
     passwordHash: string;
     permissions: Permission[];
+    allowedOutlets: string[];
   }>
 ): Promise<PublicUser | null> {
   await ensureUsersTable();
@@ -188,12 +199,14 @@ export async function updateUser(
     setClauses.push(`password_hash = '${safeSqlString(params.passwordHash)}'`);
   if (params.permissions !== undefined)
     setClauses.push(`permissions = '${safeSqlString(serializePermissions(params.permissions))}'`);
+  if (params.allowedOutlets !== undefined)
+    setClauses.push(`allowed_outlets = '${safeSqlString(serializeAllowedOutlets(params.allowedOutlets))}'`);
 
   const rows = await runQuery<DbUser>(`
     UPDATE maus_users
     SET ${setClauses.join(', ')}
     WHERE id = '${safeId}'
-    RETURNING id, email, name, role, permissions, is_active, created_at, updated_at, last_login_at
+    RETURNING id, email, name, role, permissions, allowed_outlets, is_active, created_at, updated_at, last_login_at
   `);
   return rows[0] ? toPublicUser(rows[0]) : null;
 }

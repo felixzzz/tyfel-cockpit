@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/session';
+import { resolveAuthorizedBranch } from '@/lib/permissions';
 import {
   getKitchenSlaDiagnostic,
   getCanceledOrdersDiagnostic,
@@ -11,16 +12,21 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const { errorResponse } = await requireAuth(request, 'overview');
+  const { user, errorResponse } = await requireAuth(request, 'overview');
   if (errorResponse) return errorResponse;
 
   const sp = request.nextUrl.searchParams;
   const tab = (sp.get('tab') || '').toLowerCase();
+  const branchCheck = resolveAuthorizedBranch(user.allowedOutlets, sp.get('branch') || undefined, user.role);
+  if (!branchCheck.allowed) {
+    return NextResponse.json({ error: branchCheck.error }, { status: 403 });
+  }
+
   const from = sp.get('from') || undefined;
   const to = sp.get('to') || undefined;
   const defaultRange = from || to ? undefined : '7d';
   const filters: QueryFilters = {
-    branch: sp.get('branch') || undefined,
+    branch: branchCheck.branch,
     range: sp.get('range') ?? defaultRange,
     from,
     to,

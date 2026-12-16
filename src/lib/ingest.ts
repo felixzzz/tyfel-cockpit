@@ -2,7 +2,8 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import type { DbConnection } from '@/db/pg-client';
-import { getDbClient, getRawReportsReadDirs, getRawReportsWriteDir } from '@/db/pg-client';
+import { getDbClient, getRawReportsReadDirs, getRawReportsWriteDir, runQuery } from '@/db/pg-client';
+import { buildRawReportStorageKey, uploadRawReport } from './storage';
 import {
   isExcelFile,
   convertExcelToCsv,
@@ -28,6 +29,8 @@ export interface IngestSummary {
   minDate: string | null;
   maxDate: string | null;
   message: string;
+  storageBackend?: "supabase" | "local";
+  storagePath?: string;
 }
 
 export interface RawFileAudit {
@@ -39,6 +42,11 @@ export interface RawFileAudit {
   fileType: DetectedFileType;
   fileTypeLabel: string;
   dateRangeLabel?: string;
+  storageBackend?: "supabase" | "local";
+  storagePath?: string;
+  source?: string;
+  status?: string;
+  errorMessage?: string;
 }
 
 const MONTHS: Record<string, string> = {
@@ -226,12 +234,146 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+let ingestRunsTableReady = false;
+
+export async function ensureIngestRunsTable(): Promise<void> {
+  if (ingestRunsTableReady) return;
+  try {
+    await runQuery(`
+      CREATE TABLE IF NOT EXISTS fact_ingest_runs (
+        run_id TEXT PRIMARY KEY,
+        source TEXT NOT NULL DEFAULT 'manual',
+        file_name TEXT NOT NULL,
+        canonical_name TEXT NOT NULL,
+        storage_path TEXT NOT NULL DEFAULT '',
+        storage_backend TEXT NOT NULL DEFAULT 'local',
+        file_type TEXT NOT NULL DEFAULT 'unknown',
+        outlet_id TEXT DEFAULT 'all',
+        file_size_bytes INTEGER NOT NULL DEFAULT 0,
+        rows_parsed INTEGER NOT NULL DEFAULT 0,
+        rows_inserted INTEGER NOT NULL DEFAULT 0,
+        duplicates_handled INTEGER NOT NULL DEFAULT 0,
+        min_date TEXT,
+        max_date TEXT,
+        status TEXT NOT NULL DEFAULT 'SUCCESS',
+        error_message TEXT DEFAULT '',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    ingestRunsTableReady = true;
+  } catch {
+    // Non-fatal if DB is read-only or unavailable during build
+  }
+}
+
+export async function recordIngestRun(params: {
+  source?: string;
+  fileName: string;
+  canonicalName: string;
+  storagePath: string;
+  storageBackend: "supabase" | "local";
+  fileType: string;
+  outletId?: string;
+  fileSizeBytes: number;
+  rowsParsed: number;
+  rowsInserted: number;
+  duplicatesHandled: number;
+  minDate?: string | null;
+  maxDate?: string | null;
+  status: "SUCCESS" | "FAILED";
+  errorMessage?: string;
+  durationMs: number;
+}): Promise<void> {
+  try {
+    await ensureIngestRunsTable();
+    const runId = `RUN-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+    await runQuery(`
+      INSERT INTO fact_ingest_runs (
+        run_id, source, file_name, canonical_name, storage_path, storage_backend,
+        file_type, outlet_id, file_size_bytes, rows_parsed, rows_inserted,
+        duplicates_handled, min_date, max_date, status, error_message, duration_ms
+      ) VALUES (
+        '${escSql(runId)}',
+        '${escSql(params.source || "manual")}',
+        '${escSql(params.fileName)}',
+        '${escSql(params.canonicalName)}',
+        '${escSql(params.storagePath)}',
+        '${escSql(params.storageBackend)}',
+        '${escSql(params.fileType)}',
+        '${escSql(params.outletId || "all")}',
+        ${Math.max(0, Math.round(params.fileSizeBytes || 0))},
+        ${Math.max(0, Math.round(params.rowsParsed || 0))},
+        ${Math.max(0, Math.round(params.rowsInserted || 0))},
+        ${Math.max(0, Math.round(params.duplicatesHandled || 0))},
+        ${params.minDate ? `'${escSql(params.minDate)}'` : "NULL"},
+        ${params.maxDate ? `'${escSql(params.maxDate)}'` : "NULL"},
+        '${escSql(params.status)}',
+        '${escSql((params.errorMessage || "").slice(0, 1000))}',
+        ${Math.max(0, Math.round(params.durationMs || 0))}
+      );
+    `);
+  } catch (err) {
+    console.warn("[Ingest Audit] Failed to record run:", err);
+  }
+}
+
 export async function getRawFilesAudit(): Promise<RawFileAudit[]> {
-  const readDirs = getRawReportsReadDirs();
-  if (readDirs.length === 0) return [];
   const seenNames = new Set<string>();
   const result: RawFileAudit[] = [];
 
+  // 1. Query durable PostgreSQL audit log first
+  try {
+    await ensureIngestRunsTable();
+    const dbRows = await runQuery<{
+      canonical_name: string;
+      file_name: string;
+      storage_path: string;
+      storage_backend: "supabase" | "local";
+      file_type: DetectedFileType;
+      file_size_bytes: number;
+      min_date: string | null;
+      max_date: string | null;
+      source: string;
+      status: string;
+      error_message: string | null;
+      ingested_at: string;
+    }>(`
+      SELECT DISTINCT ON (canonical_name)
+        canonical_name, file_name, storage_path, storage_backend,
+        file_type, file_size_bytes, min_date, max_date,
+        source, status, error_message, ingested_at
+      FROM fact_ingest_runs
+      ORDER BY canonical_name, ingested_at DESC
+      LIMIT 200;
+    `);
+
+    for (const r of dbRows) {
+      seenNames.add(r.canonical_name);
+      const dateRangeLabel =
+        r.min_date && r.max_date ? `${r.min_date} to ${r.max_date}` : undefined;
+      result.push({
+        name: r.canonical_name,
+        canonicalName: r.canonical_name,
+        sizeBytes: Number(r.file_size_bytes) || 0,
+        sizeFormatted: formatBytes(Number(r.file_size_bytes) || 0),
+        modifiedAt: r.ingested_at ? new Date(r.ingested_at).toISOString() : new Date().toISOString(),
+        fileType: (r.file_type as DetectedFileType) || "unknown",
+        fileTypeLabel: getFileTypeLabel((r.file_type as DetectedFileType) || "unknown"),
+        dateRangeLabel,
+        storageBackend: r.storage_backend,
+        storagePath: r.storage_path,
+        source: r.source,
+        status: r.status,
+        errorMessage: r.error_message || undefined,
+      });
+    }
+  } catch {
+    // Fallback to local filesystem scan if DB query fails
+  }
+
+  // 2. Merge any legacy local files not yet in fact_ingest_runs
+  const readDirs = getRawReportsReadDirs();
   for (const rawDir of readDirs) {
     const files = fs.readdirSync(rawDir);
     for (const f of files) {
@@ -269,6 +411,10 @@ export async function getRawFilesAudit(): Promise<RawFileAudit[]> {
           fileType: detected,
           fileTypeLabel: getFileTypeLabel(detected),
           dateRangeLabel,
+          storageBackend: "local",
+          storagePath: fullPath,
+          source: "legacy-local",
+          status: "SUCCESS",
         });
       } catch {
         // ignore
@@ -276,7 +422,7 @@ export async function getRawFilesAudit(): Promise<RawFileAudit[]> {
     }
   }
 
-  return result.sort((a, b) => a.name.localeCompare(b.name));
+  return result.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
 }
 
 function escSql(val: string): string {
@@ -285,8 +431,13 @@ function escSql(val: string): string {
 
 export async function processUploadedFile(
   fileName: string,
-  contentBuffer: Buffer
+  contentBuffer: Buffer,
+  options?: { source?: string; outletId?: string }
 ): Promise<IngestSummary> {
+  const startedAt = Date.now();
+  const source = options?.source || "manual";
+  const outletId = options?.outletId || "all";
+
   const writeDir = getRawReportsWriteDir();
   if (!fs.existsSync(writeDir)) {
     fs.mkdirSync(writeDir, { recursive: true });
@@ -308,24 +459,46 @@ export async function processUploadedFile(
   const fileType = detectFileType(contentStr, fileName);
 
   if (fileType === "unknown") {
-    throw new Error(
-      isFromExcel
-        ? `Unrecognized Excel spreadsheet format (Sheet: "${excelSheetName}"). Supported formats: Majoo Attendance, Majoo POS Penjualan, Klikit Orders/Items.`
-        : "Unrecognized file format. Please upload either a Klikit aggregator export or a Majoo POS / Attendance export."
-    );
+    const errMsg = isFromExcel
+      ? `Unrecognized Excel spreadsheet format (Sheet: "${excelSheetName}"). Supported formats: Majoo Attendance, Majoo POS Penjualan, Klikit Orders/Items.`
+      : "Unrecognized file format. Please upload either a Klikit aggregator export or a Majoo POS / Attendance export.";
+    await recordIngestRun({
+      source,
+      fileName,
+      canonicalName: fileName,
+      storagePath: "",
+      storageBackend: "local",
+      fileType: "unknown",
+      outletId,
+      fileSizeBytes: contentBuffer.length,
+      rowsParsed: 0,
+      rowsInserted: 0,
+      duplicatesHandled: 0,
+      status: "FAILED",
+      errorMessage: errMsg,
+      durationMs: Date.now() - startedAt,
+    });
+    throw new Error(errMsg);
   }
 
   const { minDate, maxDate } = extractDateRange(contentStr, fileType);
   const canonicalName = getCanonicalFileName(fileType, minDate, maxDate, fileName);
   const targetFilePath = path.join(writeDir, canonicalName);
+  const csvBuffer = Buffer.from(contentStr, "utf-8");
 
-  // Write canonical CSV to disk
-  fs.writeFileSync(targetFilePath, Buffer.from(contentStr, "utf-8"));
+  // Write local scratch copy for parser functions
+  fs.writeFileSync(targetFilePath, csvBuffer);
+
+  // Archive to durable Supabase Storage (or local fallback if unconfigured)
+  const storageKey = buildRawReportStorageKey(fileType, canonicalName, minDate || maxDate);
+  const stored = await uploadRawReport(storageKey, csvBuffer, "text/csv; charset=utf-8");
 
   const db = await getDbClient();
   let conn: DbConnection | null = null;
   try {
     conn = await db.connect();
+
+    let summary: IngestSummary;
 
     if (fileType === "majoo_attendance") {
       const { upsertAttendanceCsvToConn } = await import("./attendance");
@@ -335,7 +508,7 @@ export async function processUploadedFile(
         res.newInserted === 0 && res.totalParsed > 0
           ? `${prefix}Saved as "${canonicalName}". All ${res.totalParsed} attendance logs were already present in the database (updated in place).`
           : `${prefix}Saved as "${canonicalName}". Ingested ${res.newInserted} new attendance logs (${res.updatedCount} updated) across ${res.minDate || "?"} to ${res.maxDate || "?"}.`;
-      return {
+      summary = {
         success: true,
         fileType: "majoo_attendance",
         fileTypeLabel: getFileTypeLabel("majoo_attendance"),
@@ -351,16 +524,62 @@ export async function processUploadedFile(
         minDate: res.minDate,
         maxDate: res.maxDate,
         message: msg,
+        storageBackend: stored.storageBackend,
+        storagePath: stored.storagePath,
       };
     } else if (fileType === "majoo") {
-      return await ingestMajooPOS(conn, targetFilePath, canonicalName, fileName, contentBuffer.length);
+      summary = await ingestMajooPOS(conn, targetFilePath, canonicalName, fileName, contentBuffer.length);
     } else if (fileType === "klikit_orders") {
-      return await ingestKlikitOrders(conn, targetFilePath, canonicalName, fileName, contentBuffer.length);
+      summary = await ingestKlikitOrders(conn, targetFilePath, canonicalName, fileName, contentBuffer.length);
     } else if (fileType === "klikit_items") {
-      return await ingestKlikitItems(conn, targetFilePath, canonicalName, fileName, contentBuffer.length);
+      summary = await ingestKlikitItems(conn, targetFilePath, canonicalName, fileName, contentBuffer.length);
+    } else {
+      throw new Error("Unsupported file type");
     }
 
-    throw new Error("Unsupported file type");
+    summary.storageBackend = stored.storageBackend;
+    summary.storagePath = stored.storagePath;
+
+    await recordIngestRun({
+      source,
+      fileName,
+      canonicalName,
+      storagePath: stored.storagePath,
+      storageBackend: stored.storageBackend,
+      fileType,
+      outletId,
+      fileSizeBytes: contentBuffer.length,
+      rowsParsed: summary.ordersProcessed + summary.itemsProcessed,
+      rowsInserted: summary.newOrdersInserted + summary.newItemsInserted,
+      duplicatesHandled: summary.duplicatesHandled,
+      minDate: summary.minDate,
+      maxDate: summary.maxDate,
+      status: "SUCCESS",
+      durationMs: Date.now() - startedAt,
+    });
+
+    return summary;
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    await recordIngestRun({
+      source,
+      fileName,
+      canonicalName,
+      storagePath: stored.storagePath,
+      storageBackend: stored.storageBackend,
+      fileType,
+      outletId,
+      fileSizeBytes: contentBuffer.length,
+      rowsParsed: 0,
+      rowsInserted: 0,
+      duplicatesHandled: 0,
+      minDate,
+      maxDate,
+      status: "FAILED",
+      errorMessage: errMsg,
+      durationMs: Date.now() - startedAt,
+    });
+    throw err;
   } finally {
     if (conn) {
       try {

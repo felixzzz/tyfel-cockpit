@@ -75,3 +75,58 @@ export function getEffectivePermissions(permissions: Permission[], role?: string
   return permissions;
 }
 
+/** Parse raw JSON string of allowed outlet IDs/names from DB */
+export function parseAllowedOutlets(raw: string | null | undefined): string[] {
+  if (!raw) return ['*'];
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return ['*'];
+    const cleaned = arr.filter((o): o is string => typeof o === 'string' && o.trim().length > 0);
+    return cleaned.length > 0 ? cleaned : ['*'];
+  } catch {
+    return ['*'];
+  }
+}
+
+export function serializeAllowedOutlets(outlets: string[]): string {
+  const cleaned = [...new Set(outlets.map((o) => o.trim()).filter(Boolean))];
+  return JSON.stringify(cleaned.length > 0 ? cleaned : ['*']);
+}
+
+export type OutletAccessCheck =
+  | { allowed: true; branch: string | undefined }
+  | { allowed: false; error: string };
+
+/**
+ * Enforces multi-outlet access control.
+ * - `superadmin` / `admin` or `allowedOutlets` containing `'*'` can access any outlet or `'all'`.
+ * - Scoped staff are clamped to their assigned outlets; requesting another outlet returns allowed=false.
+ */
+export function resolveAuthorizedBranch(
+  allowedOutlets: string[] | undefined,
+  requestedBranch: string | undefined,
+  role?: string
+): OutletAccessCheck {
+  if (role && isFullAccessRole(role)) {
+    return { allowed: true, branch: requestedBranch };
+  }
+  const outlets = allowedOutlets && allowedOutlets.length > 0 ? allowedOutlets : ['*'];
+  if (outlets.includes('*')) {
+    return { allowed: true, branch: requestedBranch };
+  }
+
+  const reqNorm = (requestedBranch || '').trim();
+  if (!reqNorm || reqNorm.toLowerCase() === 'all') {
+    return { allowed: true, branch: outlets[0] };
+  }
+
+  const matched = outlets.find((o) => o.toLowerCase() === reqNorm.toLowerCase());
+  if (!matched) {
+    return {
+      allowed: false,
+      error: `Forbidden: no access to outlet '${reqNorm}'. Assigned outlets: ${outlets.join(', ')}`,
+    };
+  }
+  return { allowed: true, branch: matched };
+}
+

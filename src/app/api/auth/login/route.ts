@@ -94,17 +94,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Parse permissions from DB user — superadmin/admin always get ALL permissions
-    const { parsePermissions, getEffectivePermissions } = await import('@/lib/permissions');
+    // Parse permissions & allowed outlets from DB user — superadmin/admin always get ALL
+    const { parsePermissions, getEffectivePermissions, parseAllowedOutlets } = await import('@/lib/permissions');
     const rawPermissions = parsePermissions(dbUser.permissions);
     const permissions = getEffectivePermissions(rawPermissions, dbUser.role);
+    const allowedOutlets = parseAllowedOutlets(dbUser.allowed_outlets);
 
     const sessionPayload = {
-      sub:         dbUser.id,
-      email:       dbUser.email,
-      name:        dbUser.name,
-      role:        dbUser.role,
+      sub:            dbUser.id,
+      email:          dbUser.email,
+      name:           dbUser.name,
+      role:           dbUser.role,
       permissions,
+      allowedOutlets,
     };
 
     const token = await signSession(sessionPayload);
@@ -113,11 +115,12 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({
       success: true,
       user: {
-        id:          dbUser.id,
-        email:       dbUser.email,
-        name:        dbUser.name,
-        role:        dbUser.role,
+        id:             dbUser.id,
+        email:          dbUser.email,
+        name:           dbUser.name,
+        role:           dbUser.role,
         permissions,
+        allowedOutlets,
       },
     });
 

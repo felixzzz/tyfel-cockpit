@@ -25,6 +25,7 @@ export const mausUsers = pgTable('maus_users', {
   role: text('role').notNull().default('staff'),
   passwordHash: text('password_hash').notNull(),
   permissions: text('permissions').notNull().default('[]'),
+  allowedOutlets: text('allowed_outlets').notNull().default('["*"]'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -380,6 +381,7 @@ export const dimFinanceCategoryRules = pgTable('dim_finance_category_rules', {
 // ─── INVENTORY & AUTOMATED DEPLETION ──────────────────────────────────────────
 export const dimIngredientInventory = pgTable('dim_ingredient_inventory', {
   ingredientId: text('ingredient_id').primaryKey(),
+  outletId: text('outlet_id').notNull().default('OUT-GREENVILLE'),
   currentStock: doublePrecision('current_stock').notNull().default(0),
   minStockThreshold: doublePrecision('min_stock_threshold').notNull().default(500),
   reorderQty: doublePrecision('reorder_qty').notNull().default(1000),
@@ -392,6 +394,7 @@ export const factInventoryTransactions = pgTable(
   'fact_inventory_transactions',
   {
     txId: text('tx_id').primaryKey(),
+    outletId: text('outlet_id').notNull().default('OUT-GREENVILLE'),
     ingredientId: text('ingredient_id').notNull(),
     txType: text('tx_type').notNull(), // 'DEPLETION_SALE' | 'PURCHASE_RESTOCK' | 'ADJUSTMENT_WASTAGE' | 'INITIAL_COUNT'
     changeQty: doublePrecision('change_qty').notNull(),
@@ -402,6 +405,7 @@ export const factInventoryTransactions = pgTable(
   },
   (table) => [
     index('idx_inv_tx_ingredient').on(table.ingredientId),
+    index('idx_inv_tx_outlet').on(table.outletId),
     index('idx_inv_tx_created_at').on(table.createdAt),
     index('idx_inv_tx_type').on(table.txType),
   ]
@@ -440,4 +444,47 @@ export const stockOpnameItems = pgTable(
     index('idx_opname_items_ing').on(table.ingredientId),
   ]
 );
+
+// ─── MULTI-OUTLET GOVERNANCE ──────────────────────────────────────────────────
+export const dimOutlets = pgTable('dim_outlets', {
+  outletId: text('outlet_id').primaryKey(),
+  name: text('name').notNull(),
+  code: text('code').notNull(),
+  address: text('address').default(''),
+  isCentralKitchen: boolean('is_central_kitchen').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  aliases: text('aliases').notNull().default('[]'), // JSON array of raw branch/outlet names
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ─── INGESTION AUDIT LOG ──────────────────────────────────────────────────────
+export const factIngestRuns = pgTable(
+  'fact_ingest_runs',
+  {
+    runId: text('run_id').primaryKey(),
+    source: text('source').notNull().default('manual'), // 'manual' | 'sync-klikit' | 'sync-majoo'
+    fileName: text('file_name').notNull(),
+    canonicalName: text('canonical_name').notNull(),
+    storagePath: text('storage_path').notNull().default(''),
+    storageBackend: text('storage_backend').notNull().default('local'), // 'supabase' | 'local'
+    fileType: text('file_type').notNull().default('unknown'),
+    outletId: text('outlet_id').default('all'),
+    fileSizeBytes: integer('file_size_bytes').notNull().default(0),
+    rowsParsed: integer('rows_parsed').notNull().default(0),
+    rowsInserted: integer('rows_inserted').notNull().default(0),
+    duplicatesHandled: integer('duplicates_handled').notNull().default(0),
+    minDate: text('min_date'),
+    maxDate: text('max_date'),
+    status: text('status').notNull().default('SUCCESS'), // 'SUCCESS' | 'FAILED'
+    errorMessage: text('error_message').default(''),
+    durationMs: integer('duration_ms').notNull().default(0),
+    ingestedAt: timestamp('ingested_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_ingest_runs_ingested_at').on(table.ingestedAt),
+    index('idx_ingest_runs_source').on(table.source),
+  ]
+);
+
 

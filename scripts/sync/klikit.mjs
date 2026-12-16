@@ -1,5 +1,11 @@
+import fs from 'fs';
 import path from 'path';
-import { launchPersistentBrowser, saveDebugSnapshot } from './utils.mjs';
+import {
+  applyDateRangeInputs,
+  detectAuthOrCaptchaBlock,
+  launchPersistentBrowser,
+  saveDebugSnapshot,
+} from './utils.mjs';
 
 /**
  * Klikit Merchant Portal Playwright Scraper (`https://cloud.klikit.io`)
@@ -11,7 +17,7 @@ const SELECTORS = {
   emailInput: 'input[type="email"], input[name="email"], input[name="username"]',
   passwordInput: 'input[type="password"], input[name="password"]',
   loginSubmit: 'button[type="submit"], button:has-text("Sign In"), button:has-text("Log In"), button:has-text("Login")',
-  csvButton: 'button:has-text("CSV")',
+  csvButton: 'button:has-text("CSV"), [role="button"]:has-text("CSV"), a:has-text("CSV")',
 };
 
 async function ensureLoggedIn(page, baseUrl, email, password) {
@@ -20,12 +26,14 @@ async function ensureLoggedIn(page, baseUrl, email, password) {
 
   const needsLogin = await page.locator(SELECTORS.passwordInput).first().isVisible().catch(() => false);
   if (!needsLogin) {
+    const block = await detectAuthOrCaptchaBlock(page, 'Klikit');
+    if (block) throw new Error(block);
     console.log('[Klikit] Reusing existing authenticated session.');
     return;
   }
 
   if (!email || !password) {
-    throw new Error('KLIKIT_EMAIL and KLIKIT_PASSWORD must be set in .env.local.');
+    throw new Error('Klikit: AUTH_EXPIRED — KLIKIT_EMAIL and KLIKIT_PASSWORD must be set in .env.local.');
   }
 
   console.log('[Klikit] Logging in...');
@@ -33,25 +41,50 @@ async function ensureLoggedIn(page, baseUrl, email, password) {
   await page.locator(SELECTORS.passwordInput).first().fill(password);
   await page.locator(SELECTORS.loginSubmit).first().click();
 
-  await page.waitForLoadState('networkidle', { timeout: 30_000 }).catch(() => {});
+  await page.waitForURL((url) => !url.pathname.includes('login') && !url.pathname.includes('signin'), {
+    timeout: 30_000,
+  }).catch(() => {});
   await page.waitForTimeout(2000);
 
+  const block = await detectAuthOrCaptchaBlock(page, 'Klikit');
+  if (block) {
+    throw new Error(block);
+  }
   const stillOnLogin = await page.locator(SELECTORS.passwordInput).first().isVisible().catch(() => false);
   if (stillOnLogin) {
-    throw new Error('Klikit login did not redirect away from login page. Check credentials or CAPTCHA/2FA.');
+    throw new Error('Klikit: AUTH_EXPIRED — login did not redirect. Check credentials or run with --headful.');
   }
   console.log('[Klikit] Login successful.');
 }
 
 async function triggerCsvDownload(page, downloadsDir, targetFileName, actionFn) {
-  const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 45_000 }),
-    actionFn(),
-  ]);
   const destPath = path.join(downloadsDir, targetFileName);
-  await download.saveAs(destPath);
-  console.log(`[Klikit] Saved ${destPath}`);
-  return destPath;
+  const downloadPromise = page.waitForEvent('download', { timeout: 45_000 }).catch(() => null);
+  const csvResponsePromise = page
+    .waitForResponse(
+      (res) =>
+        res.status() === 200 &&
+        ((res.headers()['content-type'] || '').includes('text/csv') ||
+          (res.headers()['content-disposition'] || '').includes('.csv')),
+      { timeout: 45_000 }
+    )
+    .catch(() => null);
+
+  await actionFn();
+
+  const [download, csvRes] = await Promise.all([downloadPromise, csvResponsePromise]);
+  if (download) {
+    await download.saveAs(destPath);
+    console.log(`[Klikit] Saved ${destPath}`);
+    return destPath;
+  }
+  if (csvRes) {
+    const body = await csvRes.body();
+    fs.writeFileSync(destPath, body);
+    console.log(`[Klikit] Captured CSV response -> ${destPath}`);
+    return destPath;
+  }
+  throw new Error('Timed out waiting for CSV download or CSV network response (45s)');
 }
 
 export async function syncKlikit({ startDate, endDate, downloadsDir, headless = true }) {
@@ -67,9 +100,18 @@ export async function syncKlikit({ startDate, endDate, downloadsDir, headless = 
     await ensureLoggedIn(page, baseUrl, email, password);
 
     // Navigate to Analytics -> Orders tab
-    await page.goto(`${baseUrl}/native-analytics`, { waitUntil: 'networkidle' }).catch(() => {});
+    const analyticsUrl = `${baseUrl}/native-analytics?startDate=${startDate}&endDate=${endDate}`;
+    await page.goto(analyticsUrl, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2000);
-    await page.getByText('Orders', { exact: true }).first().click();
+
+    const block = await detectAuthOrCaptchaBlock(page, 'Klikit');
+    if (block) throw new Error(block);
+
+    const ordersTab = page.getByText('Orders', { exact: true }).first();
+    await ordersTab.waitFor({ state: 'visible', timeout: 25_000 });
+    await ordersTab.click();
+
+    await applyDateRangeInputs(page, startDate, endDate);
     await page.locator(SELECTORS.csvButton).first().waitFor({ state: 'visible', timeout: 30_000 });
     await page.waitForTimeout(1000);
 
@@ -89,6 +131,10 @@ export async function syncKlikit({ startDate, endDate, downloadsDir, headless = 
 
     // 2. Item Breakdown CSV (second CSV button)
     try {
+      const csvCount = await page.locator(SELECTORS.csvButton).count();
+      if (csvCount < 2) {
+        throw new Error(`Expected >= 2 CSV buttons on Orders tab, found ${csvCount}`);
+      }
       const itemsFile = await triggerCsvDownload(
         page,
         downloadsDir,
