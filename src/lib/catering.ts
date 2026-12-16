@@ -1026,8 +1026,7 @@ export async function initializeCateringSchemaAndSeed(
         `);
       }
 
-      await conn.run(`CHECKPOINT;`);
-      invalidateQueryCache();
+        invalidateQueryCache();
     }
 
     globalForCatering.__fnbCateringSchemaEnsured = true;
@@ -1203,7 +1202,7 @@ export async function getCateringCrmDashboard(options?: {
       CAST(total_boxes AS INTEGER) AS total_boxes,
       start_date,
       manual_last_date,
-      CAST(COALESCE(price_per_box, 45000) AS DOUBLE) AS price_per_box,
+      CAST(COALESCE(price_per_box, 45000) AS DOUBLE PRECISION) AS price_per_box,
       COALESCE(payment_status, 'paid') AS payment_status,
       COALESCE(sheet_note, '') AS sheet_note,
       COALESCE(excel_comment, '') AS excel_comment,
@@ -1647,8 +1646,7 @@ export async function updateCateringSlot(params: {
       await conn.run(`
         DELETE FROM catering_deliveries WHERE delivery_id = '${sqlEsc(delivery_id)}';
       `);
-      await conn.run(`CHECKPOINT;`);
-      invalidateQueryCache();
+        invalidateQueryCache();
       return {};
     }
 
@@ -1689,8 +1687,7 @@ export async function updateCateringSlot(params: {
           menu_note = EXCLUDED.menu_note,
           raw_sheet_val = EXCLUDED.raw_sheet_val;
       `);
-      await conn.run(`CHECKPOINT;`);
-      invalidateQueryCache();
+        invalidateQueryCache();
       return {};
     }
 
@@ -1725,8 +1722,7 @@ export async function updateCateringSlot(params: {
           menu_note = EXCLUDED.menu_note,
           raw_sheet_val = EXCLUDED.raw_sheet_val;
       `);
-      await conn.run(`CHECKPOINT;`);
-      invalidateQueryCache();
+        invalidateQueryCache();
       return {};
     }
 
@@ -1837,7 +1833,6 @@ export async function updateCateringSlot(params: {
       }
     }
 
-    await conn.run(`CHECKPOINT;`);
     invalidateQueryCache();
     return { rolledOverToDate };
   } finally {
@@ -2023,7 +2018,6 @@ export async function createOrExtendCateringPackage(params: {
       );
     `);
 
-    await conn.run(`CHECKPOINT;`);
     invalidateQueryCache();
     return { package_id, generated_slots: generatedCount, last_date: lastDate };
   } finally {
@@ -2089,7 +2083,6 @@ export async function upsertCateringCustomer(params: {
         status = EXCLUDED.status;
     `);
 
-    await conn.run(`CHECKPOINT;`);
     invalidateQueryCache();
 
     if (params.initial_package_boxes && params.initial_package_boxes > 0) {
@@ -2218,7 +2211,6 @@ export async function updateCustomerPortalProfile(params: {
     updateSql += ` WHERE customer_id = '${sqlEsc(params.customer_id)}';`;
 
     await conn.run(updateSql);
-    await conn.run(`CHECKPOINT;`);
     invalidateQueryCache();
   } finally {
     try {
@@ -2248,7 +2240,6 @@ export async function updatePackagePaymentStatus(params: {
       SET payment_status = '${sqlEsc(params.payment_status)}'
       WHERE package_id = '${sqlEsc(params.package_id)}';
     `);
-    await conn.run(`CHECKPOINT;`);
     invalidateQueryCache();
   } finally {
     try {

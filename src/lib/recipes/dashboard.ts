@@ -77,14 +77,14 @@ export async function getRecipesCogsDashboardData(
         SELECT
           foi.brand,
           LOWER(TRIM(foi.item_name)) AS item_key,
-          CAST(SUM(COALESCE(foi.item_qty, 1)) AS DOUBLE) AS units_sold,
+          CAST(SUM(COALESCE(foi.item_qty, 1)) AS DOUBLE PRECISION) AS units_sold,
           CAST(
             COALESCE(
               SUM(COALESCE(foi.item_qty, 1)) * ROUND(AVG(NULLIF(foi.item_price, 0)), 0),
               SUM(COALESCE(foi.item_qty, 1) * COALESCE(foi.item_price, 0))
-            ) AS DOUBLE
+            ) AS DOUBLE PRECISION
           ) AS gross_revenue,
-          CAST(ROUND(AVG(NULLIF(foi.item_price, 0)), 0) AS DOUBLE) AS avg_price
+          CAST(ROUND(AVG(NULLIF(foi.item_price, 0)), 0) AS DOUBLE PRECISION) AS avg_price
         FROM fact_order_items foi
         WHERE foi.status != 'CANCELLED'
         GROUP BY 1, 2

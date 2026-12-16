@@ -172,7 +172,6 @@ export async function initializeAttendanceSchemaAndSeed(
           await upsertAttendanceCsvToConn(conn, content, f);
         }
       }
-      await conn.run(`CHECKPOINT;`);
     }
   } catch (err) {
     console.warn('[Database Attendance Seed Notice]', err);

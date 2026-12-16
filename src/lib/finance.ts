@@ -290,7 +290,7 @@ export async function getFinancialStatementReport(filters?: {
     whereClauses.push(`bank_name = '${filters.bank}'`);
   }
   if (filters?.period && filters.period !== 'all') {
-    whereClauses.push(`strftime(tx_date, '%Y-%m') = '${filters.period}'`);
+    whereClauses.push(`to_char(tx_date, 'YYYY-MM') = '${filters.period}'`);
   }
   if (filters?.startDate) {
     whereClauses.push(`tx_date >= DATE '${filters.startDate}'`);
@@ -446,12 +446,12 @@ export async function getFinancialStatementReport(filters?: {
     amount: number;
   }>(`
     SELECT
-      strftime(tx_date, '%Y-%m') as period,
+      to_char(tx_date, 'YYYY-MM') as period,
       category_type,
       SUM(amount) as amount
     FROM fact_bank_transactions
     ${filters?.bank && filters.bank !== 'all' ? `WHERE bank_name = '${filters.bank}'` : ''}
-    GROUP BY strftime(tx_date, '%Y-%m'), category_type
+    GROUP BY to_char(tx_date, 'YYYY-MM'), category_type
     ORDER BY period ASC;
   `);
 
@@ -487,7 +487,7 @@ export async function getFinancialStatementReport(filters?: {
       WHERE ${whereSql};
     `),
     runQuery<{ file_name: string | null; uploaded_at: string | null }>(`
-      SELECT file_name, strftime(uploaded_at, '%Y-%m-%d %H:%M:%S') as uploaded_at
+      SELECT file_name, to_char(uploaded_at, 'YYYY-MM-DD HH24:MI:SS') as uploaded_at
       FROM fact_bank_statements
       ${filters?.bank && filters.bank !== 'all' ? `WHERE bank_name = '${filters.bank}'` : ''}
       ORDER BY period DESC, uploaded_at DESC
@@ -570,7 +570,7 @@ export async function getBankTransactionsList(filters?: {
     where.push(`bank_name = '${filters.bank}'`);
   }
   if (filters?.period && filters.period !== 'all') {
-    where.push(`strftime(tx_date, '%Y-%m') = '${filters.period}'`);
+    where.push(`to_char(tx_date, 'YYYY-MM') = '${filters.period}'`);
   }
   if (filters?.category && filters.category !== 'all') {
     where.push(`category = '${filters.category.replace(/'/g, "''")}'`);
@@ -595,7 +595,7 @@ export async function getBankTransactionsList(filters?: {
   const txs = await runQuery(`
     SELECT
       tx_id, statement_id, bank_name, account_number,
-      strftime(tx_date, '%Y-%m-%d') as tx_date,
+      to_char(tx_date, 'YYYY-MM-DD') as tx_date,
       description, branch, tx_type, amount, balance,
       category, subcategory, category_type, is_manual_override
     FROM fact_bank_transactions
@@ -756,7 +756,7 @@ export async function getSmartBankReconciliation(filters?: {
     bankWhere.push(`bank_name = '${filters.bank}'`);
   }
   if (filters?.period && filters.period !== 'all') {
-    bankWhere.push(`strftime(tx_date, '%Y-%m') = '${filters.period}'`);
+    bankWhere.push(`to_char(tx_date, 'YYYY-MM') = '${filters.period}'`);
   }
 
   const bankRows = await runQuery<{
@@ -770,7 +770,7 @@ export async function getSmartBankReconciliation(filters?: {
   }>(`
     SELECT
       tx_id,
-      strftime(tx_date, '%Y-%m-%d') as tx_date,
+      to_char(tx_date, 'YYYY-MM-DD') as tx_date,
       bank_name,
       description,
       amount,
@@ -790,7 +790,7 @@ export async function getSmartBankReconciliation(filters?: {
     expected_net_payout: number;
   }>(`
     SELECT
-      strftime(created_at, '%Y-%m-%d') as dt,
+      to_char(created_at, 'YYYY-MM-DD') as dt,
       provider,
       brand,
       COUNT(*) as order_count,

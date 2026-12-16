@@ -1078,7 +1078,7 @@ export async function getDailyRevenueTrend(
 
   const rows = await runQuery<Record<string, unknown>>(`
     SELECT
-      strftime(created_at, '%Y-%m-%d') AS dt,
+      to_char(created_at, 'YYYY-MM-DD') AS dt,
       COUNT(*) AS order_count,
       COALESCE(SUM(gross_amount), 0) AS gross_gmv,
       COALESCE(SUM(net_payout), 0) AS net_payout,
@@ -1393,8 +1393,8 @@ export async function getBrandDetail(slugOrName: string, filters?: QueryFilters)
       item_name,
       COALESCE(category, 'General') AS category,
       CAST(SUM(COALESCE(item_qty, 1)) AS INTEGER) AS total_qty,
-      CAST(SUM(COALESCE(total_price, 0)) AS DOUBLE) AS total_revenue,
-      CAST(ROUND(AVG(COALESCE(item_price, 0)), 0) AS DOUBLE) AS avg_unit_price,
+      CAST(SUM(COALESCE(total_price, 0)) AS DOUBLE PRECISION) AS total_revenue,
+      CAST(ROUND(AVG(COALESCE(item_price, 0)), 0) AS DOUBLE PRECISION) AS avg_unit_price,
       CAST(COUNT(DISTINCT order_id) AS INTEGER) AS orders_present
     FROM fact_order_items
     WHERE ${combinedWhere}
@@ -1477,7 +1477,7 @@ export async function getBrandDetail(slugOrName: string, filters?: QueryFilters)
       CAST(SUM(COALESCE(foi.item_qty, 1)) AS INTEGER) AS total_qty,
       CAST(SUM(CASE WHEN LOWER(foi.provider) LIKE '%pos%' OR LOWER(foi.provider) LIKE '%majoo%' OR LOWER(foi.provider) LIKE '%greenville%' THEN COALESCE(foi.item_qty, 1) ELSE 0 END) AS INTEGER) AS dine_in_qty,
       CAST(SUM(CASE WHEN LOWER(foi.provider) LIKE '%pos%' OR LOWER(foi.provider) LIKE '%majoo%' OR LOWER(foi.provider) LIKE '%greenville%' THEN 0 ELSE COALESCE(foi.item_qty, 1) END) AS INTEGER) AS delivery_qty,
-      CAST(ROUND(AVG(COALESCE(foi.item_price, 0)), 0) AS DOUBLE) AS menu_price,
+      CAST(ROUND(AVG(COALESCE(foi.item_price, 0)), 0) AS DOUBLE PRECISION) AS menu_price,
       MAX(r.raw_food_cost) AS raw_food_cost,
       MAX(r.packaging_dine_in) AS packaging_dine_in,
       MAX(r.packaging_delivery) AS packaging_delivery,
@@ -1801,8 +1801,8 @@ export async function getOrderItemCoverageAudit(filters?: QueryFilters): Promise
         COALESCE(SUM(o.gross_amount), 0) AS order_gross_gmv,
         COALESCE(SUM(ia.item_rev), 0) AS item_exploded_revenue,
         COALESCE(SUM(ia.units_sold), 0) AS total_units_sold,
-        strftime(MIN(o.created_at), '%Y-%m-%d') AS min_date,
-        strftime(MAX(o.created_at), '%Y-%m-%d') AS max_date
+        to_char(MIN(o.created_at), 'YYYY-MM-DD') AS min_date,
+        to_char(MAX(o.created_at), 'YYYY-MM-DD') AS max_date
       FROM fact_orders o
       LEFT JOIN item_agg ia ON o.order_id = ia.order_id
       WHERE ${whereOrders}
@@ -1940,7 +1940,7 @@ export async function getKitchenSlaDiagnostic(
             WHEN LOWER(o.provider) LIKE '%go%' THEN 'GoFood'
             ELSE o.provider
           END AS provider,
-          strftime(o.created_at, '%d %b %H:%M') AS created_at_formatted,
+          to_char(o.created_at, 'DD Mon HH24:MI') AS created_at_formatted,
           ROUND(o.prep_time_minutes, 1) AS prep_time_minutes,
           ${targetExpr} AS sla_target_min,
           ROUND(o.prep_time_minutes - ${targetExpr}, 1) AS overage_minutes,
@@ -2576,7 +2576,7 @@ export async function getCanceledOrdersDiagnostic(
         END AS provider,
         c.brand,
         c.branch,
-        strftime(c.created_at, '%d %b %H:%M') AS created_at_formatted,
+        to_char(c.created_at, 'DD Mon HH24:MI') AS created_at_formatted,
         CAST(COALESCE(EXTRACT(HOUR FROM c.created_at), 0) AS INTEGER) AS hour_of_day,
         COALESCE(c.gross_amount, 0) AS gross_amount,
         COALESCE(c.net_payout, 0) AS net_payout,
@@ -2624,9 +2624,9 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
           ELSE 'pos'
         END as source_key,
         CAST(COUNT(*) AS INTEGER) as order_count,
-        strftime(MIN(created_at), '%Y-%m-%d %H:%M:%S') as min_created,
-        strftime(MAX(created_at), '%Y-%m-%d %H:%M:%S') as max_created,
-        strftime(MAX(ingested_at), '%Y-%m-%d %H:%M:%S') as max_ingested,
+        to_char(MIN(created_at), 'YYYY-MM-DD HH24:MI:SS') as min_created,
+        to_char(MAX(created_at), 'YYYY-MM-DD HH24:MI:SS') as max_created,
+        to_char(MAX(ingested_at), 'YYYY-MM-DD HH24:MI:SS') as max_ingested,
         MAX(source_file) as latest_file
       FROM fact_orders
       WHERE status != 'CANCELLED'
@@ -2644,7 +2644,7 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
         CAST(MIN(work_date) AS VARCHAR) as min_date,
         CAST(MAX(work_date) AS VARCHAR) as max_date,
         MAX(source_file) as latest_file,
-        strftime(MAX(updated_at), '%Y-%m-%d %H:%M:%S') as max_updated
+        to_char(MAX(updated_at), 'YYYY-MM-DD HH24:MI:SS') as max_updated
       FROM fact_attendance;
     `),
     runQuery<{
@@ -2664,7 +2664,7 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
     }>(`
       SELECT 
         file_name as latest_file,
-        strftime(uploaded_at, '%Y-%m-%d %H:%M:%S') as max_uploaded
+        to_char(uploaded_at, 'YYYY-MM-DD HH24:MI:SS') as max_uploaded
       FROM fact_bank_statements
       ORDER BY period DESC, uploaded_at DESC
       LIMIT 1;
@@ -2793,9 +2793,9 @@ export async function getPrimeCostSummary(filters?: QueryFilters): Promise<Prime
         COALESCE(SUM(o.gross_amount), 0) AS gross_gmv,
         COALESCE(SUM(o.net_payout), 0) AS net_revenue,
         COALESCE(SUM(o.merchant_promo_burn), 0) AS promo_burn,
-        COUNT(DISTINCT strftime(o.created_at, '%Y-%m-%d')) AS active_days,
-        strftime(MIN(o.created_at), '%Y-%m-%d') AS min_dt,
-        strftime(MAX(o.created_at), '%Y-%m-%d') AS max_dt
+        COUNT(DISTINCT to_char(o.created_at, 'YYYY-MM-DD')) AS active_days,
+        to_char(MIN(o.created_at), 'YYYY-MM-DD') AS min_dt,
+        to_char(MAX(o.created_at), 'YYYY-MM-DD') AS max_dt
       FROM fact_orders o
       WHERE ${whereOrders};
     `),
@@ -3041,7 +3041,7 @@ export async function getCatalogRecipesAndUnmappedSkus(
         foi.item_name,
         COALESCE(MAX(foi.category), 'General') AS category,
         CAST(SUM(COALESCE(foi.item_qty, 1)) AS INTEGER) AS total_units_sold,
-        CAST(ROUND(AVG(COALESCE(foi.item_price, 0)), 0) AS DOUBLE) AS realized_menu_price
+        CAST(ROUND(AVG(COALESCE(foi.item_price, 0)), 0) AS DOUBLE PRECISION) AS realized_menu_price
       FROM fact_order_items foi
       WHERE foi.status != 'CANCELLED'
         AND LOWER(foi.item_name) NOT LIKE '%cutler%'
@@ -3530,8 +3530,8 @@ export async function getGlobalMenuEngineering(
       CAST(SUM(COALESCE(foi.item_qty, 1)) AS INTEGER) AS total_qty,
       CAST(SUM(CASE WHEN LOWER(foi.provider) LIKE '%pos%' OR LOWER(foi.provider) LIKE '%majoo%' OR LOWER(foi.provider) LIKE '%greenville%' THEN COALESCE(foi.item_qty, 1) ELSE 0 END) AS INTEGER) AS dine_in_qty,
       CAST(SUM(CASE WHEN LOWER(foi.provider) LIKE '%pos%' OR LOWER(foi.provider) LIKE '%majoo%' OR LOWER(foi.provider) LIKE '%greenville%' THEN 0 ELSE COALESCE(foi.item_qty, 1) END) AS INTEGER) AS delivery_qty,
-      CAST(SUM(COALESCE(foi.total_price, 0)) AS DOUBLE) AS total_revenue,
-      CAST(ROUND(AVG(COALESCE(foi.item_price, 0)), 0) AS DOUBLE) AS avg_price,
+      CAST(SUM(COALESCE(foi.total_price, 0)) AS DOUBLE PRECISION) AS total_revenue,
+      CAST(ROUND(AVG(COALESCE(foi.item_price, 0)), 0) AS DOUBLE PRECISION) AS avg_price,
       MAX(r.raw_food_cost) AS raw_food_cost,
       MAX(r.packaging_dine_in) AS packaging_dine_in,
       MAX(r.packaging_delivery) AS packaging_delivery,

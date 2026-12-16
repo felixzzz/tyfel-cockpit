@@ -164,16 +164,7 @@ function isMutatingSql(sql: string): boolean {
 
 function isReadOnlySql(sql: string): boolean {
   const trimmed = sql.trim().replace(/^\/\*[\s\S]*?\*\/\s*/, '');
-  return /^(SELECT|WITH|SHOW|DESCRIBE|EXPLAIN|PRAGMA)\b/i.test(trimmed) && !isMutatingSql(trimmed);
-}
-
-function translateLegacySql(sqlText: string): string {
-  return sqlText
-    .replace(/strftime\s*\(\s*([^,]+)\s*,\s*'%Y-%m-%d'\s*\)/gi, "to_char($1, 'YYYY-MM-DD')")
-    .replace(/strftime\s*\(\s*([^,]+)\s*,\s*'%Y-%m'\s*\)/gi, "to_char($1, 'YYYY-MM')")
-    .replace(/strftime\s*\(\s*([^,]+)\s*,\s*'%d\s*%b\s*%H:%M'\s*\)/gi, "to_char($1, 'DD Mon HH24:MI')")
-    .replace(/strftime\s*\(\s*([^,]+)\s*,\s*'%Y-%m-%d\s*%H:%M:%S'\s*\)/gi, "to_char($1, 'YYYY-MM-DD HH24:MI:SS')")
-    .replace(/TRY_CAST\s*\(/gi, 'CAST(');
+  return /^(SELECT|WITH|SHOW|EXPLAIN)\b/i.test(trimmed) && !isMutatingSql(trimmed);
 }
 
 function createLayerbaseHttpInstance(options: {
@@ -189,11 +180,6 @@ function createLayerbaseHttpInstance(options: {
 
   const conn: DbConnection = {
     async run(sql: string) {
-      const normalized = sql.trim().replace(/;+\s*$/, '').toUpperCase();
-      if (normalized === 'CHECKPOINT' || normalized === 'FORCE CHECKPOINT') {
-        return { columnNames: () => [], getRows: async () => [] };
-      }
-
       if (isMutatingSql(sql)) {
         invalidateQueryCache();
       }
@@ -295,10 +281,15 @@ function createLayerbaseHttpInstance(options: {
 }
 
 function createPostgresInstance(connectionString: string): DbInstance {
+  const isLocalDb =
+    connectionString.includes('localhost') ||
+    connectionString.includes('127.0.0.1') ||
+    connectionString.includes('sslmode=disable');
+
   const sql =
     globalForDbCache.__postgresClient ||
     (globalForDbCache.__postgresClient = postgres(connectionString, {
-      ssl: 'require',
+      ssl: isLocalDb ? false : 'require',
       max: 15,
       idle_timeout: 20,
       connect_timeout: 10,
@@ -308,17 +299,11 @@ function createPostgresInstance(connectionString: string): DbInstance {
 
   const conn: DbConnection = {
     async run(queryText: string) {
-      const normalized = queryText.trim().replace(/;+\s*$/, '').toUpperCase();
-      if (normalized === 'CHECKPOINT' || normalized === 'FORCE CHECKPOINT') {
-        return { columnNames: () => [], getRows: async () => [] };
-      }
-
       if (isMutatingSql(queryText)) {
         invalidateQueryCache();
       }
 
-      const pgQuery = translateLegacySql(queryText);
-      const res = await sql.unsafe(pgQuery);
+      const res = await sql.unsafe(queryText);
       const columns = res.columns ? res.columns.map((c) => c.name) : [];
       const colTypes = res.columns ? res.columns.map((c) => c.type) : [];
       const rows = res.map((r) =>

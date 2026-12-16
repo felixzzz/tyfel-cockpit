@@ -12,10 +12,15 @@ const globalForDb = globalThis as unknown as {
   __postgresClient?: postgres.Sql;
 };
 
+const isLocalDb =
+  connectionString.includes('localhost') ||
+  connectionString.includes('127.0.0.1') ||
+  connectionString.includes('sslmode=disable');
+
 export const client =
   globalForDb.__postgresClient ||
   (globalForDb.__postgresClient = postgres(connectionString, {
-    ssl: 'require',
+    ssl: isLocalDb ? false : 'require',
     max: 15,
     idle_timeout: 20,
     connect_timeout: 10,

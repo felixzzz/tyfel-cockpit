@@ -57,7 +57,6 @@ export async function updatePayrollPaymentStatus(payload: {
         paid_at = EXCLUDED.paid_at,
         payment_note = EXCLUDED.payment_note;
     `);
-    await conn.run(`CHECKPOINT;`);
   } finally {
     try {
       conn.closeSync?.();
@@ -117,8 +116,7 @@ export async function updateEmployeeAndPayrollAdjustment(payload: {
         WHERE period_key = '${sqlEsc(payload.period_key)}'
           AND employee_name = '${sqlEsc(payload.employee_name)}';
       `);
-      await conn.run(`CHECKPOINT;`);
-      return;
+        return;
     }
 
     // Update employee identity metadata (and optionally master rate defaults if requested)
@@ -266,7 +264,6 @@ export async function updateEmployeeAndPayrollAdjustment(payload: {
       `);
     }
 
-    await conn.run(`CHECKPOINT;`);
   } finally {
     try {
       conn.closeSync?.();
