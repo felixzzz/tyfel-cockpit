@@ -2733,7 +2733,7 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
 
   const attendance: SourceFreshness = {
     sourceKey: 'attendance',
-    sourceName: 'Absensi Karyawan (Majoo Attendance)',
+    sourceName: 'Absensi Karyawan (Majoo)',
     channelType: 'Presensi Karyawan & Fingerprint POS Majoo',
     branchCoverage: 'Tyfel Coffee & Cloud Kitchen Staff',
     lastOrderDate: attRow?.max_date || null,

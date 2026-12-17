@@ -55,9 +55,16 @@ export function DataFreshnessBar({
   digestContext,
 }: DataFreshnessBarProps) {
   const { klikit, dineInPos, attendance, finance, itemCoverage } = freshness;
+  const isKlikitSynced = klikit.orderCount > 0;
   const isPosSynced = dineInPos.orderCount > 0;
   const isAttendanceSynced = Boolean(attendance && attendance.orderCount > 0);
   const isFinanceSynced = Boolean(finance && finance.orderCount > 0);
+  const syncedCount = [
+    isKlikitSynced,
+    isPosSynced,
+    isAttendanceSynced,
+    isFinanceSynced,
+  ].filter(Boolean).length;
   const coveragePct = itemCoverage?.orderCoveragePct ?? 100;
   const orphanCount = itemCoverage?.orphanOrdersCount ?? 0;
 
@@ -232,586 +239,414 @@ export function DataFreshnessBar({
     URL.revokeObjectURL(url);
   };
 
-  const renderCards = () => (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-      {/* Card 1: Klikit Aggregator */}
-      <div className="cockpit-panel rounded-2xl p-5 space-y-4 relative overflow-hidden cockpit-glow-emerald">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-500">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
-                  {klikit.sourceName}
-                </h3>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold badge-emerald">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  LIVE PIPELINE
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {klikit.channelType} · {klikit.branchCoverage}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {digestContext && (
-              <button
-                type="button"
-                onClick={() => setDigestOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-semibold badge-sky hover:opacity-90 transition-all cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>EOD Digest</span>
-              </button>
-            )}
-            <Link
-              href="/ingest"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Upload Batch</span>
-            </Link>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <CalendarClock className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Last Imported</span>
-            </div>
-            <div className="font-mono font-semibold text-[var(--text-primary)] text-xs">
-              {klikit.lastImportedFormatted}
-            </div>
-            <div
-              className="text-[11px] font-mono text-[var(--text-muted)] mt-1 truncate"
-              title={klikit.sourceFile || ""}
-            >
-              {klikit.sourceFile || "klikit_orders.csv"}
-            </div>
-          </div>
-
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <Clock className="w-3.5 h-3.5 text-sky-500" />
-              <span>Last Transaction</span>
-            </div>
-            <div className="font-mono font-semibold text-[var(--text-primary)] text-xs">
-              {klikit.lastOrderFormatted}
-            </div>
-            <div className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-              {klikit.orderCount.toLocaleString()} orders indexed
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Card 2: POS Majoo (Dine-in / Direct) */}
-      <div
-        className={`cockpit-panel rounded-2xl p-5 space-y-4 relative overflow-hidden ${
-          isPosSynced ? "cockpit-glow-emerald" : "cockpit-glow-amber"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className={`p-2.5 rounded-xl border ${
-                isPosSynced
-                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-500 border-amber-500/20"
-              }`}
-            >
-              <UtensilsCrossed className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
-                  {dineInPos.sourceName}
-                </h3>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
-                    isPosSynced ? "badge-emerald" : "badge-amber"
-                  }`}
-                >
-                  {isPosSynced ? (
-                    <>
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      SYNCED IN DB
-                    </>
-                  ) : (
-                    <>
-                      <AlertCircle className="w-3 h-3" />
-                      AWAITING INGESTION
-                    </>
-                  )}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {dineInPos.channelType} · {dineInPos.branchCoverage}
-              </p>
-            </div>
-          </div>
-
+  const streams = [
+    {
+      key: "klikit",
+      icon: <ShoppingBag className="w-4 h-4" />,
+      isSynced: isKlikitSynced,
+      isLive: true,
+      statusText: isKlikitSynced ? "LIVE PIPELINE" : "AWAITING CSV",
+      title: klikit.sourceName,
+      subtitle: `${klikit.channelType} · ${klikit.branchCoverage}`,
+      activityLabel: "Last Transaction",
+      activityValue: klikit.lastOrderFormatted,
+      volumeText: isKlikitSynced
+        ? `${klikit.orderCount.toLocaleString()} orders`
+        : "0 orders",
+      importedValue: klikit.lastImportedFormatted,
+      fileText: klikit.sourceFile || "klikit_orders.csv",
+      compactLabel: "Klikit",
+      compactVolume: `${klikit.orderCount.toLocaleString()} ord`,
+      compactPendingText: "Awaiting CSV",
+      compactDate: klikit.lastOrderFormatted.split(",")[0],
+      tooltip: `Klikit Delivery Aggregator\nTransaksi Terakhir: ${klikit.lastOrderFormatted}\nDiimpor: ${klikit.lastImportedFormatted}\nFile: ${klikit.sourceFile || "klikit_orders.csv"}`,
+      footer: digestContext ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setDigestOpen(true)}
+            className="h-8 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium font-mono badge-sky hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span>EOD Digest</span>
+          </button>
           <Link
             href="/ingest"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+            className="h-8 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
           >
-            <UploadCloud className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Upload POS</span>
+            <UploadCloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>Upload</span>
           </Link>
         </div>
-
-        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <CalendarClock
-                className={`w-3.5 h-3.5 ${isPosSynced ? "text-emerald-500" : "text-amber-500"}`}
-              />
-              <span>Last Imported</span>
-            </div>
-            <div
-              className={`font-mono font-semibold text-xs ${
-                isPosSynced ? "text-[var(--text-primary)]" : "text-amber-600 dark:text-amber-300"
-              }`}
-            >
-              {dineInPos.lastImportedFormatted}
-            </div>
-            <div
-              className="text-[11px] font-mono text-[var(--text-muted)] mt-1 truncate"
-              title={dineInPos.sourceFile || ""}
-            >
-              {dineInPos.sourceFile || "Awaiting POS CSV drop"}
-            </div>
-          </div>
-
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <Clock
-                className={`w-3.5 h-3.5 ${isPosSynced ? "text-sky-500" : "text-amber-500"}`}
-              />
-              <span>Last Transaction</span>
-            </div>
-            <div
-              className={`font-mono font-semibold text-xs ${
-                isPosSynced ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"
-              }`}
-            >
-              {dineInPos.lastOrderFormatted}
-            </div>
-            <div
-              className={`text-[11px] font-mono font-semibold mt-1 ${
-                isPosSynced
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-amber-600 dark:text-amber-400"
-              }`}
-            >
-              {isPosSynced
-                ? `${dineInPos.orderCount.toLocaleString()} orders indexed`
-                : "0 dine-in orders"}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Card 3: Absensi Majoo (Attendance) */}
-      <div
-        className={`cockpit-panel rounded-2xl p-5 space-y-4 relative overflow-hidden ${
-          isAttendanceSynced ? "cockpit-glow-emerald" : "cockpit-glow-amber"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className={`p-2.5 rounded-xl border ${
-                isAttendanceSynced
-                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-500 border-amber-500/20"
-              }`}
-            >
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
-                  {attendance?.sourceName || "Absensi Majoo"}
-                </h3>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
-                    isAttendanceSynced ? "badge-emerald" : "badge-amber"
-                  }`}
-                >
-                  {isAttendanceSynced ? (
-                    <>
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      SYNCED IN DB
-                    </>
-                  ) : (
-                    <>
-                      <AlertCircle className="w-3 h-3" />
-                      AWAITING FILE
-                    </>
-                  )}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {attendance?.channelType || "Presensi Karyawan & Fingerprint"} · {attendance?.branchCoverage || "Tyfel Coffee Staff"}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/attendance"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
-            >
-              <Users className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Payroll</span>
-            </Link>
-            <Link
-              href="/ingest"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Upload</span>
-            </Link>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <CalendarClock
-                className={`w-3.5 h-3.5 ${isAttendanceSynced ? "text-emerald-500" : "text-amber-500"}`}
-              />
-              <span>Last Imported / File</span>
-            </div>
-            <div
-              className={`font-mono font-semibold text-xs ${
-                isAttendanceSynced ? "text-[var(--text-primary)]" : "text-amber-600 dark:text-amber-300"
-              }`}
-            >
-              {attendance?.lastImportedFormatted || "Belum ada file"}
-            </div>
-            <div
-              className="text-[11px] font-mono text-[var(--text-muted)] mt-1 truncate"
-              title={attendance?.sourceFile || ""}
-            >
-              {attendance?.sourceFile || "Awaiting attendance CSV"}
-            </div>
-          </div>
-
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <Clock
-                className={`w-3.5 h-3.5 ${isAttendanceSynced ? "text-sky-500" : "text-amber-500"}`}
-              />
-              <span>Last Date Recorded</span>
-            </div>
-            <div
-              className={`font-mono font-semibold text-xs ${
-                isAttendanceSynced ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"
-              }`}
-            >
-              {attendance?.lastOrderFormatted || "Belum ada data"}
-            </div>
-            <div
-              className={`text-[11px] font-mono font-semibold mt-1 ${
-                isAttendanceSynced
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-amber-600 dark:text-amber-400"
-              }`}
-            >
-              {isAttendanceSynced
-                ? `${attendance.orderCount.toLocaleString()} logs presensi`
-                : "0 presensi"}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Card 4: Finance & Mutasi Bank */}
-      <div
-        className={`cockpit-panel rounded-2xl p-5 space-y-4 relative overflow-hidden ${
-          isFinanceSynced ? "cockpit-glow-emerald" : "cockpit-glow-amber"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className={`p-2.5 rounded-xl border ${
-                isFinanceSynced
-                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-500 border-amber-500/20"
-              }`}
-            >
-              <Landmark className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
-                  {finance?.sourceName || "Finance & Mutasi Bank"}
-                </h3>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
-                    isFinanceSynced ? "badge-emerald" : "badge-amber"
-                  }`}
-                >
-                  {isFinanceSynced ? (
-                    <>
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      SYNCED IN DB
-                    </>
-                  ) : (
-                    <>
-                      <AlertCircle className="w-3 h-3" />
-                      AWAITING FILE
-                    </>
-                  )}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {finance?.channelType || "BCA & Panin Bank"} · {finance?.branchCoverage || "P&L & Cashflow"}
-              </p>
-            </div>
-          </div>
-
+      ) : (
+        <Link
+          href="/ingest"
+          className="h-8 w-full inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+        >
+          <UploadCloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+          <span>Upload CSV</span>
+        </Link>
+      ),
+    },
+    {
+      key: "pos",
+      icon: <UtensilsCrossed className="w-4 h-4" />,
+      isSynced: isPosSynced,
+      isLive: false,
+      statusText: isPosSynced ? "SYNCED IN DB" : "AWAITING CSV",
+      title: dineInPos.sourceName,
+      subtitle: `${dineInPos.channelType} · ${dineInPos.branchCoverage}`,
+      activityLabel: "Last Transaction",
+      activityValue: dineInPos.lastOrderFormatted,
+      volumeText: isPosSynced
+        ? `${dineInPos.orderCount.toLocaleString()} orders`
+        : "0 orders",
+      importedValue: dineInPos.lastImportedFormatted,
+      fileText: dineInPos.sourceFile || "Awaiting POS CSV drop",
+      compactLabel: "POS Majoo",
+      compactVolume: `${dineInPos.orderCount.toLocaleString()} ord`,
+      compactPendingText: "Awaiting EOD",
+      compactDate: dineInPos.lastOrderFormatted.split(",")[0],
+      tooltip: `POS Majoo (Greenville Flagship)\nTransaksi Terakhir: ${dineInPos.lastOrderFormatted}\nDiimpor: ${dineInPos.lastImportedFormatted}\nFile: ${dineInPos.sourceFile || "majoo_pos.csv"}`,
+      footer: (
+        <Link
+          href="/ingest"
+          className="h-8 w-full inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+        >
+          <UploadCloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+          <span>Upload POS</span>
+        </Link>
+      ),
+    },
+    {
+      key: "attendance",
+      icon: <Users className="w-4 h-4" />,
+      isSynced: isAttendanceSynced,
+      isLive: false,
+      statusText: isAttendanceSynced ? "SYNCED IN DB" : "AWAITING FILE",
+      title: attendance?.sourceName || "Absensi Karyawan (Majoo)",
+      subtitle: `${attendance?.channelType || "Presensi Karyawan & Fingerprint"} · ${attendance?.branchCoverage || "Tyfel Coffee Staff"}`,
+      activityLabel: "Last Recorded",
+      activityValue: attendance?.lastOrderFormatted || "Belum ada data",
+      volumeText: isAttendanceSynced
+        ? `${attendance.orderCount.toLocaleString()} logs`
+        : "0 presensi",
+      importedValue: attendance?.lastImportedFormatted || "Belum ada file",
+      fileText: attendance?.sourceFile || "Awaiting attendance CSV",
+      compactLabel: "Absensi",
+      compactVolume: `${(attendance?.orderCount || 0).toLocaleString()} logs`,
+      compactPendingText: "Awaiting File",
+      compactDate: (attendance?.lastOrderFormatted || "").split(",")[0],
+      tooltip: `Absensi Majoo (Karyawan Tyfel Coffee)\nPresensi Terakhir: ${attendance?.lastOrderFormatted || "Belum ada data"}\nDiimpor: ${attendance?.lastImportedFormatted || "N/A"}\nFile: ${attendance?.sourceFile || "majoo_attendance.csv"}`,
+      footer: (
+        <div className="grid grid-cols-2 gap-2">
           <Link
-            href="/finance"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+            href="/attendance"
+            className="h-8 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
           >
-            <Landmark className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Finance</span>
+            <Users className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>Payroll</span>
+          </Link>
+          <Link
+            href="/ingest"
+            className="h-8 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+          >
+            <UploadCloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>Upload</span>
           </Link>
         </div>
+      ),
+    },
+    {
+      key: "finance",
+      icon: <Landmark className="w-4 h-4" />,
+      isSynced: isFinanceSynced,
+      isLive: false,
+      statusText: isFinanceSynced ? "SYNCED IN DB" : "AWAITING FILE",
+      title: finance?.sourceName || "Finance & Mutasi Bank",
+      subtitle: `${finance?.channelType || "BCA & Panin Bank"} · ${finance?.branchCoverage || "P&L & Cashflow"}`,
+      activityLabel: "Last Recorded",
+      activityValue: finance?.lastOrderFormatted || "Belum ada data",
+      volumeText: isFinanceSynced
+        ? `${finance.orderCount.toLocaleString()} mutasi`
+        : "0 mutasi",
+      importedValue: finance?.lastImportedFormatted || "Belum ada file",
+      fileText: finance?.sourceFile || "Awaiting bank statement",
+      compactLabel: "Finance",
+      compactVolume: `${(finance?.orderCount || 0).toLocaleString()} tx`,
+      compactPendingText: "Awaiting Mutasi",
+      compactDate: (finance?.lastOrderFormatted || "").split(",")[0],
+      tooltip: `Finance & Mutasi Bank (BCA & Panin)\nTransaksi Terakhir: ${finance?.lastOrderFormatted || "Belum ada data"}\nDiimpor: ${finance?.lastImportedFormatted || "N/A"}\nFile: ${finance?.sourceFile || "bank_statement"}`,
+      footer: (
+        <Link
+          href="/finance"
+          className="h-8 w-full inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-medium surface-well hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+        >
+          <Landmark className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+          <span>Finance &amp; P&amp;L</span>
+        </Link>
+      ),
+    },
+  ];
 
-        <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <CalendarClock
-                className={`w-3.5 h-3.5 ${isFinanceSynced ? "text-emerald-500" : "text-amber-500"}`}
-              />
-              <span>Last Imported / File</span>
-            </div>
+  const renderCards = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+      {streams.map((card) => (
+        <div
+          key={card.key}
+          className={`cockpit-panel rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full relative overflow-hidden ${
+            card.isSynced ? "accent-bar-emerald" : "accent-bar-amber"
+          }`}
+        >
+          {/* Zone 1: Top Status Row */}
+          <div className="flex items-center justify-between gap-2">
             <div
-              className={`font-mono font-semibold text-xs ${
-                isFinanceSynced ? "text-[var(--text-primary)]" : "text-amber-600 dark:text-amber-300"
+              className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                card.isSynced
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                  : "bg-amber-500/10 text-amber-500 border-amber-500/20"
               }`}
             >
-              {finance?.lastImportedFormatted || "Belum ada file"}
+              {card.icon}
             </div>
-            <div
-              className="text-[11px] font-mono text-[var(--text-muted)] mt-1 truncate"
-              title={finance?.sourceFile || ""}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                card.isSynced ? "badge-emerald" : "badge-amber"
+              }`}
             >
-              {finance?.sourceFile || "Awaiting bank statement"}
+              {card.isSynced ? (
+                <>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full bg-emerald-500 ${
+                      card.isLive ? "animate-pulse" : ""
+                    }`}
+                  />
+                  <span>{card.statusText}</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>{card.statusText}</span>
+                </>
+              )}
+            </span>
+          </div>
+
+          {/* Zone 2: Full-Width Title & Subtitle */}
+          <div className="mt-3 mb-3.5 flex-1 min-w-0">
+            <h3
+              className="text-sm font-bold text-[var(--text-primary)] tracking-tight leading-snug truncate"
+              title={card.title}
+            >
+              {card.title}
+            </h3>
+            <p
+              className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed line-clamp-2 min-h-[2.5rem]"
+              title={card.subtitle}
+            >
+              {card.subtitle}
+            </p>
+          </div>
+
+          {/* Zone 3: Unified Divided Telemetry Well */}
+          <div className="surface-well rounded-xl divide-y divide-[var(--border-subtle)] text-xs min-w-0">
+            <div className="p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] min-w-0">
+                  <Clock
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      card.isSynced ? "text-sky-500" : "text-amber-500"
+                    }`}
+                  />
+                  <span className="truncate">{card.activityLabel}</span>
+                </div>
+                <span
+                  className={`text-[11px] font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                    card.isSynced
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {card.volumeText}
+                </span>
+              </div>
+              <div
+                className={`mt-1 font-mono font-semibold text-xs tabular-nums truncate ${
+                  card.isSynced ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"
+                }`}
+                title={card.activityValue}
+              >
+                {card.activityValue}
+              </div>
+            </div>
+
+            <div className="p-3">
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                <CalendarClock
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    card.isSynced ? "text-emerald-500" : "text-amber-500"
+                  }`}
+                />
+                <span>Last Imported</span>
+              </div>
+              <div
+                className={`mt-1 font-mono font-semibold text-xs tabular-nums truncate ${
+                  card.isSynced
+                    ? "text-[var(--text-primary)]"
+                    : "text-amber-600 dark:text-amber-300"
+                }`}
+                title={card.importedValue}
+              >
+                {card.importedValue}
+              </div>
+              <div
+                className="mt-0.5 text-[11px] font-mono text-[var(--text-muted)] truncate"
+                title={card.fileText}
+              >
+                {card.fileText}
+              </div>
             </div>
           </div>
 
-          <div className="surface-well rounded-xl p-3">
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mb-1">
-              <Clock
-                className={`w-3.5 h-3.5 ${isFinanceSynced ? "text-sky-500" : "text-amber-500"}`}
-              />
-              <span>Last Date Recorded</span>
-            </div>
-            <div
-              className={`font-mono font-semibold text-xs ${
-                isFinanceSynced ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"
-              }`}
-            >
-              {finance?.lastOrderFormatted || "Belum ada data"}
-            </div>
-            <div
-              className={`text-[11px] font-mono font-semibold mt-1 ${
-                isFinanceSynced
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-amber-600 dark:text-amber-400"
-              }`}
-            >
-              {isFinanceSynced
-                ? `${finance.orderCount.toLocaleString()} mutasi bank`
-                : "0 mutasi"}
-            </div>
+          {/* Zone 4: Dedicated Bottom Action Footer */}
+          <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)]">
+            {card.footer}
           </div>
         </div>
-      </div>
+      ))}
     </div>
   );
 
   if (compact) {
     return (
       <>
-        <div className="cockpit-panel rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-3 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Activity className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="font-mono uppercase text-xs tracking-wider font-semibold text-[var(--text-secondary)]">
-              Data Streams:
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsExpanded(!isExpanded)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-medium surface-well hover:bg-[var(--bg-surface-3)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-              title={isExpanded ? "Sembunyikan kartu detail data streams" : "Tampilkan detail lengkap 4 stream data (Klikit, POS Majoo, Absensi, Finance)"}
-            >
-              <span>{isExpanded ? "Tutup" : "Detail"}</span>
-              {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            {/* Klikit Pill */}
-            <div
-              className="flex items-center gap-2 surface-well rounded-lg px-3 py-1.5 cursor-help"
-              title={`Klikit Delivery Aggregator\nTransaksi Terakhir: ${klikit.lastOrderFormatted}\nDiimpor: ${klikit.lastImportedFormatted}\nFile: ${klikit.sourceFile || "klikit_orders.csv"}`}
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="text-[var(--text-secondary)]">Klikit:</span>
-              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">
-                {klikit.orderCount.toLocaleString()} ord
-              </span>
-              <span className="text-[var(--text-muted)] font-mono text-xs">
-                · {klikit.lastOrderFormatted.split(",")[0]}
-              </span>
-            </div>
-
-            {/* POS Majoo Pill */}
-            <div
-              className="flex items-center gap-2 surface-well rounded-lg px-3 py-1.5 cursor-help"
-              title={`POS Majoo (Greenville Flagship)\nTransaksi Terakhir: ${dineInPos.lastOrderFormatted}\nDiimpor: ${dineInPos.lastImportedFormatted}\nFile: ${dineInPos.sourceFile || "majoo_pos.csv"}`}
-            >
-              {isPosSynced ? (
-                <>
-                  <span className="relative flex h-2 w-2">
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
-                  <span className="text-[var(--text-secondary)]">POS Majoo:</span>
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">
-                    {dineInPos.orderCount.toLocaleString()} ord
-                  </span>
-                  <span className="text-[var(--text-muted)] font-mono text-xs">
-                    · {dineInPos.lastOrderFormatted.split(",")[0]}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-amber-500"></span>
-                  <span className="text-[var(--text-secondary)]">POS Majoo:</span>
-                  <span className="font-mono text-xs badge-amber px-1.5 py-0.5 rounded">
-                    Awaiting EOD Drop
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Absensi Majoo Pill */}
-            <div
-              className="flex items-center gap-2 surface-well rounded-lg px-3 py-1.5 cursor-help"
-              title={`Absensi Majoo (Karyawan Tyfel Coffee)\nPresensi Terakhir: ${attendance?.lastOrderFormatted || "Belum ada data"}\nDiimpor: ${attendance?.lastImportedFormatted || "N/A"}\nFile: ${attendance?.sourceFile || "majoo_attendance.csv"}`}
-            >
-              {isAttendanceSynced ? (
-                <>
-                  <span className="relative flex h-2 w-2">
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
-                  <span className="text-[var(--text-secondary)]">Absensi:</span>
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">
-                    {attendance.orderCount.toLocaleString()} logs
-                  </span>
-                  <span className="text-[var(--text-muted)] font-mono text-xs">
-                    · {attendance.lastOrderFormatted.split(",")[0]}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-amber-500"></span>
-                  <span className="text-[var(--text-secondary)]">Absensi:</span>
-                  <span className="font-mono text-xs badge-amber px-1.5 py-0.5 rounded">
-                    Awaiting Absensi
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Finance Mutasi Pill */}
-            <div
-              className="flex items-center gap-2 surface-well rounded-lg px-3 py-1.5 cursor-help"
-              title={`Finance & Mutasi Bank (BCA & Panin)\nTransaksi Terakhir: ${finance?.lastOrderFormatted || "Belum ada data"}\nDiimpor: ${finance?.lastImportedFormatted || "N/A"}\nFile: ${finance?.sourceFile || "bank_statement"}`}
-            >
-              {isFinanceSynced ? (
-                <>
-                  <span className="relative flex h-2 w-2">
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
-                  <span className="text-[var(--text-secondary)]">Finance:</span>
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">
-                    {finance.orderCount.toLocaleString()} tx
-                  </span>
-                  <span className="text-[var(--text-muted)] font-mono text-xs">
-                    · {finance.lastOrderFormatted.split(",")[0]}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-amber-500"></span>
-                  <span className="text-[var(--text-secondary)]">Finance:</span>
-                  <span className="font-mono text-xs badge-amber px-1.5 py-0.5 rounded">
-                    Awaiting Mutasi
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Order-to-Item Coverage Pill */}
-            {itemCoverage && (
-              <div className="flex items-center gap-2 surface-well rounded-lg px-3 py-1.5">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    coveragePct >= 95 ? "bg-emerald-500" : "bg-amber-500"
-                  }`}
-                />
-                <span className="text-[var(--text-secondary)]">BOM Link:</span>
-                <span
-                  className={`font-mono font-semibold ${
-                    coveragePct >= 95
-                      ? "text-emerald-600 dark:text-emerald-300"
-                      : "text-amber-600 dark:text-amber-300"
-                  }`}
-                >
-                  {coveragePct}%
+        <div className="cockpit-panel rounded-2xl p-3 sm:p-3.5 text-xs shadow-sm">
+          {/* Single-Row Header Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="font-mono uppercase text-xs tracking-wider font-semibold text-[var(--text-secondary)]">
+                  Data Streams
                 </span>
               </div>
-            )}
 
-            {digestContext && (
+              <span className="surface-well px-2 py-0.5 rounded-md text-[11px] font-mono text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
+                {syncedCount}/4 Synced
+              </span>
+
+              {itemCoverage && (
+                <div className="inline-flex items-center gap-1.5 surface-well px-2.5 py-0.5 rounded-md text-[11px] font-mono whitespace-nowrap">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      coveragePct >= 95 ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  <span className="text-[var(--text-secondary)]">BOM Link:</span>
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      coveragePct >= 95
+                        ? "text-emerald-600 dark:text-emerald-300"
+                        : "text-amber-600 dark:text-amber-300"
+                    }`}
+                  >
+                    {coveragePct}%
+                  </span>
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={() => setDigestOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg badge-sky hover:opacity-90 font-mono font-semibold transition-opacity text-xs cursor-pointer"
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold surface-well border border-[var(--border-default)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                title={
+                  isExpanded
+                    ? "Sembunyikan kartu detail data streams"
+                    : "Tampilkan detail lengkap 4 stream data (Klikit, POS Majoo, Absensi, Finance)"
+                }
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>EOD Digest</span>
+                <span>{isExpanded ? "Tutup" : "Detail"}</span>
+                {isExpanded ? (
+                  <ChevronUp className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
               </button>
-            )}
+            </div>
 
-            <Link
-              href="/ingest"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg badge-emerald hover:opacity-90 font-medium transition-opacity text-xs"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>Drop CSV</span>
-            </Link>
+            <div className="flex items-center gap-2 ml-auto">
+              {digestContext && (
+                <button
+                  type="button"
+                  onClick={() => setDigestOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg badge-sky hover:opacity-90 font-mono font-semibold transition-opacity text-xs cursor-pointer whitespace-nowrap"
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>EOD Digest</span>
+                </button>
+              )}
+
+              <Link
+                href="/ingest"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg badge-emerald hover:opacity-90 font-medium transition-opacity text-xs whitespace-nowrap"
+              >
+                <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+                <span>Drop CSV</span>
+              </Link>
+            </div>
           </div>
+
+          {/* Collapsed 4-Column Telemetry Strip */}
+          {!isExpanded && (
+            <div className="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+              {streams.map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setIsExpanded(true)}
+                  title={pill.tooltip}
+                  className="surface-well hover:bg-[var(--bg-hover)] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer min-w-0"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {pill.isSynced && pill.isLive ? (
+                      <span className="relative flex h-2 w-2 shrink-0">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                      </span>
+                    ) : (
+                      <span
+                        className={`h-2 w-2 rounded-full shrink-0 ${
+                          pill.isSynced ? "bg-emerald-500" : "bg-amber-500"
+                        }`}
+                      />
+                    )}
+                    <span className="text-xs font-medium text-[var(--text-secondary)] truncate">
+                      {pill.compactLabel}
+                    </span>
+                  </div>
+
+                  {pill.isSynced ? (
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-300">
+                        {pill.compactVolume}
+                      </span>
+                      <span className="text-[var(--text-muted)]">
+                        · {pill.compactDate}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="font-mono text-[10px] badge-amber px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
+                      {pill.compactPendingText}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {isExpanded && (
-          <div className="mt-3.5 animate-fadeIn">
+          <div className="mt-3">
             {renderCards()}
           </div>
         )}
