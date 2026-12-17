@@ -809,6 +809,95 @@ export default function IngestPage() {
             </div>
           )}
 
+          {/* Skipped-Day & Ingestion Gap Detector (Last 30 Days) */}
+          {freshness?.gaps && (
+            <div id="gap-detector" className="cockpit-panel rounded-2xl p-6 lg:p-7 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+                    {freshness.gaps.totalMissingCount === 0 ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                    )}
+                    <span>Skipped-Day &amp; Ingestion Gap Detector</span>
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Calendar coverage check across {freshness.gaps.windowStart} → {freshness.gaps.windowEnd} WIB (excludes today&apos;s in-progress shift)
+                  </p>
+                </div>
+
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold self-start sm:self-auto ${
+                    freshness.gaps.totalMissingCount === 0 ? "badge-emerald" : "badge-amber"
+                  }`}
+                >
+                  {freshness.gaps.totalMissingCount === 0
+                    ? "0 Skipped Days"
+                    : `${freshness.gaps.totalMissingCount} Missing Stream-Days`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {freshness.gaps.streams.map((stream) => {
+                  const hasGaps = stream.missingDays.length > 0;
+                  const visibleDates = stream.missingDays.slice(0, 6);
+                  const remaining = stream.missingDays.length - visibleDates.length;
+
+                  return (
+                    <div
+                      key={stream.streamKey}
+                      className="surface-well rounded-xl p-4 space-y-2.5 border border-[var(--border-subtle)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {stream.streamLabel}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
+                            hasGaps ? "badge-amber" : "badge-emerald"
+                          }`}
+                        >
+                          {stream.coveredDays}/{stream.totalWindowDays} days
+                        </span>
+                      </div>
+
+                      {hasGaps ? (
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            Skipped dates ({stream.missingDays.length}):
+                          </div>
+                          <div
+                            className="flex flex-wrap gap-1.5"
+                            title={stream.missingDays.join(", ")}
+                          >
+                            {visibleDates.map((day) => (
+                              <span
+                                key={day}
+                                className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 font-mono text-[10px]"
+                              >
+                                {day}
+                              </span>
+                            ))}
+                            {remaining > 0 && (
+                              <span className="px-2 py-0.5 rounded bg-[var(--bg-surface-3)] text-[var(--text-muted)] font-mono text-[10px]">
+                                +{remaining} more
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
+                          ✓ All {stream.totalWindowDays} days ingested cleanly
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Currently Synced Raw Files in Storage */}
           <div className="cockpit-panel rounded-2xl p-6 lg:p-7 space-y-4">
             <div className="flex items-center justify-between">

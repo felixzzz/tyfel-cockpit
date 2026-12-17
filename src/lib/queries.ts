@@ -19,6 +19,24 @@ export interface SourceFreshness {
   description: string;
 }
 
+export interface StreamGapSummary {
+  streamKey: 'klikit' | 'dine_in_pos' | 'attendance' | 'finance';
+  streamLabel: string;
+  windowStart: string;
+  windowEnd: string;
+  missingDays: string[];
+  totalWindowDays: number;
+  coveredDays: number;
+}
+
+export interface IngestionGapReport {
+  lookbackDays: number;
+  windowStart: string;
+  windowEnd: string;
+  totalMissingCount: number;
+  streams: StreamGapSummary[];
+}
+
 export interface DataFreshnessSummary {
   sources: SourceFreshness[];
   klikit: SourceFreshness;
@@ -28,6 +46,7 @@ export interface DataFreshnessSummary {
   finance: SourceFreshness;
   overallCoverage: string;
   itemCoverage?: OrderItemCoverageAudit;
+  gaps?: IngestionGapReport;
 }
 
 export interface QueryFilters {
@@ -2609,7 +2628,7 @@ export async function getCanceledOrdersDiagnostic(
 }
 
 export async function getDataFreshness(filters?: QueryFilters): Promise<DataFreshnessSummary> {
-  const [rawSources, attendanceRaw, financeTxRaw, financeStmtRaw, itemCoverage] = await Promise.all([
+  const [rawSources, attendanceRaw, financeTxRaw, financeStmtRaw, itemCoverage, gaps] = await Promise.all([
     runQuery<{
       source_key: string;
       order_count: number;
@@ -2670,6 +2689,7 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
       LIMIT 1;
     `).catch(() => []),
     getOrderItemCoverageAudit(filters),
+    getIngestionGaps(30).catch(() => undefined),
   ]);
 
   const klikitRaw = rawSources.find((s) => s.source_key === 'klikit');
@@ -2780,7 +2800,106 @@ export async function getDataFreshness(filters?: QueryFilters): Promise<DataFres
       ? `${klikit.earliestDate?.split(',')[0] || '19 Sep'} - ${klikit.lastOrderFormatted}`
       : 'No transaction data',
     itemCoverage,
+    gaps,
   };
+}
+
+export function buildIngestionGapReport(
+  windowDaysDesc: string[],
+  presentByStream: Record<StreamGapSummary['streamKey'], Set<string>>
+): IngestionGapReport {
+  const windowEnd = windowDaysDesc[0] || '';
+  const windowStart = windowDaysDesc[windowDaysDesc.length - 1] || '';
+  const totalWindowDays = windowDaysDesc.length;
+
+  const definitions: Array<{ key: StreamGapSummary['streamKey']; label: string }> = [
+    { key: 'klikit', label: 'Klikit Delivery' },
+    { key: 'dine_in_pos', label: 'POS Majoo' },
+    { key: 'attendance', label: 'Absensi Karyawan' },
+    { key: 'finance', label: 'Finance & Mutasi' },
+  ];
+
+  const streams: StreamGapSummary[] = definitions.map(({ key, label }) => {
+    const present = presentByStream[key] || new Set<string>();
+    const missingDays = windowDaysDesc.filter((day) => !present.has(day));
+    return {
+      streamKey: key,
+      streamLabel: label,
+      windowStart,
+      windowEnd,
+      missingDays,
+      totalWindowDays,
+      coveredDays: totalWindowDays - missingDays.length,
+    };
+  });
+
+  const totalMissingCount = streams.reduce((sum, s) => sum + s.missingDays.length, 0);
+
+  return {
+    lookbackDays: totalWindowDays,
+    windowStart,
+    windowEnd,
+    totalMissingCount,
+    streams,
+  };
+}
+
+export async function getIngestionGaps(lookbackDays = 30): Promise<IngestionGapReport> {
+  const safeDays = Math.max(1, Math.min(90, Math.floor(lookbackDays)));
+  const offsetDays = safeDays - 1;
+
+  // Use Asia/Jakarta yesterday as windowEnd so today's in-progress day is not flagged as skipped.
+  const [windowRows, orderRows, attendanceRows, financeRows] = await Promise.all([
+    runQuery<{ day: string }>(`
+      SELECT to_char(d::date, 'YYYY-MM-DD') AS day
+      FROM generate_series(
+        ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '1 day' - (${offsetDays} * INTERVAL '1 day'))::date,
+        ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '1 day')::date,
+        INTERVAL '1 day'
+      ) AS d
+      ORDER BY d DESC;
+    `),
+    runQuery<{ day: string; stream_key: string }>(`
+      SELECT DISTINCT
+        to_char((created_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS day,
+        CASE
+          WHEN source_file ILIKE '%klikit%' OR LOWER(provider) IN ('grabfood', 'gofood') THEN 'klikit'
+          ELSE 'dine_in_pos'
+        END AS stream_key
+      FROM fact_orders
+      WHERE status != 'CANCELLED'
+        AND created_at >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '1 day' - (${offsetDays} * INTERVAL '1 day'))
+        AND created_at < (NOW() AT TIME ZONE 'Asia/Jakarta')::date;
+    `),
+    runQuery<{ day: string }>(`
+      SELECT DISTINCT to_char(work_date, 'YYYY-MM-DD') AS day
+      FROM fact_attendance
+      WHERE work_date >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '1 day' - (${offsetDays} * INTERVAL '1 day'))::date
+        AND work_date < (NOW() AT TIME ZONE 'Asia/Jakarta')::date;
+    `),
+    runQuery<{ day: string }>(`
+      SELECT DISTINCT to_char(tx_date, 'YYYY-MM-DD') AS day
+      FROM fact_bank_transactions
+      WHERE tx_date >= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date - INTERVAL '1 day' - (${offsetDays} * INTERVAL '1 day'))::date
+        AND tx_date < (NOW() AT TIME ZONE 'Asia/Jakarta')::date;
+    `).catch(() => []),
+  ]);
+
+  const windowDaysDesc = windowRows.map((r) => r.day);
+  const klikitDays = new Set<string>();
+  const posDays = new Set<string>();
+
+  for (const row of orderRows) {
+    if (row.stream_key === 'klikit') klikitDays.add(row.day);
+    else posDays.add(row.day);
+  }
+
+  return buildIngestionGapReport(windowDaysDesc, {
+    klikit: klikitDays,
+    dine_in_pos: posDays,
+    attendance: new Set(attendanceRows.map((r) => r.day)),
+    finance: new Set(financeRows.map((r) => r.day)),
+  });
 }
 
 export async function getPrimeCostSummary(filters?: QueryFilters): Promise<PrimeCostSummary> {

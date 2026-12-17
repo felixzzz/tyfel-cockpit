@@ -555,6 +555,22 @@ export function DataFreshnessBar({
                 </div>
               )}
 
+              {freshness.gaps && freshness.gaps.totalMissingCount > 0 && (
+                <Link
+                  href="/ingest#gap-detector"
+                  className="inline-flex items-center gap-1.5 badge-amber px-2.5 py-0.5 rounded-md text-[11px] font-mono font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+                  title={freshness.gaps.streams
+                    .filter((s) => s.missingDays.length > 0)
+                    .map((s) => `${s.streamLabel}: ${s.missingDays.length} hari kosong (${s.missingDays.slice(0, 3).join(", ")}${s.missingDays.length > 3 ? "..." : ""})`)
+                    .join("\n")}
+                >
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>
+                    {freshness.gaps.streams.filter((s) => s.missingDays.length > 0).length} Stream Gaps
+                  </span>
+                </Link>
+              )}
+
               <button
                 type="button"
                 onClick={() => setIsExpanded(!isExpanded)}
